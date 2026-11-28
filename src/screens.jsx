@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { aggregate, rangeMonths, forecast, reminders, places, monthKey, CATS } from './data.js'
 import { remindersIcs } from './tools.js'
 import { deliver } from './export.js'
@@ -11,7 +11,7 @@ import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
 import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText, remTitle } from './ui.jsx'
 import { PlanPanel, DocsPanel, keepOrSell } from './more.jsx'
-import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, CountUp, niceScale } from './charts.jsx'
+import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, niceScale } from './charts.jsx'
 
 function ChartCard({ title, figure, unit, note, wide, full, children, legend }) {
   // Charts draw themselves when they scroll into view, not all at once when the page opens.
@@ -157,7 +157,7 @@ export function Stats() {
       </header>
       <div className="fold-gap" style={{ height: foldGap }} aria-hidden="true" />
 
-      {empty ? <Empty icon="stats" title={S.noData} /> : (
+      {empty ? <Empty icon="stats" title={S.noData} text={entries.length && range !== 'all' ? S.noDataHint : null} action={entries.length && range !== 'all' ? S.range.all : null} onAction={() => { setRange('all'); setWin(null) }} /> : (
         <>
           <SpendHero agg={agg} months={months} cats={cats} entries={entries} total={total} />
           <KpiTiles agg={agg} months={months} cats={cats} entries={entries} total={total} />
@@ -365,6 +365,17 @@ export function Log() {
   const { t, fmt, entries, openExport, openNew } = useApp()
   const [cat, setCat] = useState('all')
   const [view, setView] = useState('list')
+  // A long log is drawn a few months at a time; more are added as the end of the list comes near.
+  const [shown, setShown] = useState(8)
+  const more = useRef(null)
+  useEffect(() => { setShown(8) }, [cat])
+  useEffect(() => {
+    const el = more.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) setShown((n) => n + 8) }, { rootMargin: '900px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  })
   const span = useMemo(() => { const p = entries.filter((e) => e.type === 'fuel' && e.litres > 0 && !e.litresEst).map((e) => e.amount / e.litres); return p.length > 2 ? [Math.min(...p), Math.max(...p)] : null }, [entries])
   const scrolled = useScrolled(220, 60)
   const [unfold, setUnfold] = useState(false)
@@ -407,20 +418,21 @@ export function Log() {
       <div className="fold-gap" style={{ height: foldGap }} aria-hidden="true" />
       {!groups.length && <Empty icon="log" title={cat === 'all' ? t.cal.emptyTitle : t.log.empty} text={cat === 'all' ? t.cal.emptyText : null} action={cat === 'all' ? t.cal.emptyGo : null} onAction={openNew} />}
       {view === 'cal' && groups.length > 0 && <CalendarView entries={entries} cat={cat} />}
-      {view === 'list' && groups.map((g) => (
+      {view === 'list' && groups.slice(0, shown).map((g) => (
         <section key={g.key} className="log-group">
           <header><h2>{fmt.monthLong(g.key)}</h2><span>{fmt.money(g.total)}</span></header>
           <ul className="rows">{g.items.map((e) => <EntryRow key={e.id} e={e} thumbs swipe span={span} />)}</ul>
         </section>
       ))}
+      {view === 'list' && shown < groups.length && <div ref={more} className="log-more" aria-hidden="true" />}
     </div>
   )
 }
 
 export function Reminders() {
   const { t, fmt, car, entries, now, st, setToast } = useApp()
-  const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
   const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres, gearbox: st.info?.[car.id]?.gearbox }), [car, entries, now, st.info])
+  const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
   return (
     <div className="page reminders">
       <header className="page-head"><div className="head-row"><h1>{t.rem.title}</h1><button className="btn btn-small" onClick={toCal}><Icon name="clock" size={18} />{t.rem.toCal}</button></div><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>

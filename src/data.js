@@ -160,7 +160,17 @@ export function typicalCons(entries) {
   return v.length >= 4 ? v[Math.floor(v.length / 2)] : null
 }
 
+// The log is walked many times for one screen (every chart, every comparison period). The result for a
+// given list of entries never changes, so it is kept for as long as that list is in use.
+const seriesCache = new WeakMap()
 export function fuelSeries(entries) {
+  const hit = seriesCache.get(entries)
+  if (hit && hit.typ === (entries.typ || 0)) return hit.out
+  const out = computeSeries(entries)
+  seriesCache.set(entries, { typ: entries.typ || 0, out })
+  return out
+}
+function computeSeries(entries) {
   const out = []
   const [lo, hi] = consBand(typicalCons(entries))
   const plausible = (c) => c >= lo && c <= hi
@@ -199,7 +209,15 @@ export function rangeMonths(range, entries, now) {
   return monthsBetween(start > first ? start : new Date(first.getFullYear(), first.getMonth(), 1), now)
 }
 
+const aggCache = new WeakMap()
 export function aggregate(entries, months) {
+  const key = `${months[0]}|${months[months.length - 1]}|${months.length}|${entries.typ || 0}`
+  let per = aggCache.get(entries)
+  if (!per) aggCache.set(entries, (per = new Map()))
+  if (!per.has(key)) { if (per.size > 60) per.clear(); per.set(key, computeAggregate(entries, months)) }
+  return per.get(key)
+}
+function computeAggregate(entries, months) {
   const idx = new Map(months.map((k, i) => [k, i]))
   const fs = fuelSeries(entries)
   const rows = months.map((k) => ({ key: k, fuel: 0, maint: 0, fixed: 0, other: 0, dist: 0, litres: 0, fills: [] }))
@@ -315,7 +333,6 @@ export function tyreSeason(tyres, now) {
 }
 
 export function reminders(car, entries, now, docs = [], extra = {}) {
-  const fs = entries.filter((e) => e.type === 'fuel' && e.odo > 0)
   const odo = currentOdo(car, entries)
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
   const out = []

@@ -89,7 +89,6 @@ export function CarSheet({ onClose }) {
   const [tab, setTab] = useState('car')
   const gearSug = suggestedPlan(car, 'auto').items.gearoil
   const gear = info.plan?.gearoil
-  const [doc, setDoc] = useState({ name: '', expiry: '' })
   useEscape(() => (view ? setView(null) : onClose()))
   const odo = useMemo(() => reminders(car, entries, now).odo, [car, entries, now])
   const ty = tyreKm(info.tyres, odo)
@@ -100,12 +99,6 @@ export function CarSheet({ onClose }) {
   const setTyre = (k, patch) => put({ tyres: { ...info.tyres, sets: { ...sets, [k]: { ...sets[k], ...patch } } } })
   // A DOT code ends in week and year of manufacture (WWYY). Tyres age out even when the tread is fine.
   const tyreAge = (dot) => { const m = /^(\d{2})(\d{2})$/.exec(String(dot || '').trim()); if (!m || +m[1] < 1 || +m[1] > 53) return null; return (now - new Date(2000 + +m[2], 0, 1 + (+m[1] - 1) * 7)) / (365.25 * 864e5) }
-  const docs = info.docs || []
-  const addDoc = () => {
-    if (!doc.name.trim()) return
-    put({ docs: [...docs, { id: Date.now().toString(36), name: doc.name.trim(), expiry: doc.expiry }] })
-    setDoc({ name: '', expiry: '' })
-  }
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet carsheet" role="dialog" aria-modal="true" aria-labelledby="car-title">

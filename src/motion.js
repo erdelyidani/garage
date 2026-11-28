@@ -44,9 +44,15 @@ export function installSheetDrag() {
       scrim?.style.removeProperty('--dim')
     }
   }
-  addEventListener('touchstart', down, { passive: true })
-  addEventListener('touchmove', move, { passive: false })
-  addEventListener('touchend', up); addEventListener('touchcancel', up)
+  // The move listener has to be able to stop scrolling, which makes the browser wait for it on every frame.
+  // So it is attached only for a gesture that starts on a sheet, and taken off when the finger lifts.
+  const end = () => { up(); removeEventListener('touchmove', move); removeEventListener('touchend', end); removeEventListener('touchcancel', end) }
+  addEventListener('touchstart', (e) => {
+    down(e)
+    if (!d) return
+    addEventListener('touchmove', move, { passive: false })
+    addEventListener('touchend', end); addEventListener('touchcancel', end)
+  }, { passive: true })
 }
 
 // A light tap of feedback. Android vibrates; on iPhone the only route a web app has is the system
@@ -127,12 +133,9 @@ export function useFold(folded) {
 // While a sheet is open, a finger moving on it must never scroll the page behind it. Scrolling inside
 // the sheet works as usual; at its top or bottom edge the movement simply stops there.
 export function installScrollLock() {
-  let y0 = 0, x0 = 0
-  addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX }, { passive: true })
-  addEventListener('touchmove', (e) => {
-    if (e.touches.length !== 1 || !e.cancelable) return
-    const layer = e.target.closest?.('.scrim, .viewer')
-    if (!layer) return
+  let y0 = 0, x0 = 0, layer = null
+  const move = (e) => {
+    if (e.touches.length !== 1 || !e.cancelable || !layer) return
     const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0
     if (Math.abs(dx) > Math.abs(dy)) return                      // sideways: chip rows, the map, the chart
     if (e.target.closest('.leaflet-container, .odoplot')) return   // these handle their own gestures
@@ -145,5 +148,14 @@ export function installScrollLock() {
       return
     }
     e.preventDefault()   // nothing here can scroll, so nothing should
-  }, { passive: false })
+  }
+  const end = () => { layer = null; removeEventListener('touchmove', move); removeEventListener('touchend', end); removeEventListener('touchcancel', end) }
+  // As with the sheet drag, the blocking listener lives only for gestures that begin on an open layer.
+  addEventListener('touchstart', (e) => {
+    layer = e.target.closest?.('.scrim, .viewer')
+    if (!layer) return
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX
+    addEventListener('touchmove', move, { passive: false })
+    addEventListener('touchend', end); addEventListener('touchcancel', end)
+  }, { passive: true })
 }

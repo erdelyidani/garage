@@ -10,13 +10,22 @@ const STEP = 10
 
 // Readings missing from the log are placed on a straight line between the known ones around them.
 export function estimate(rows, vals, floor) {
-  const known = rows.map((r, i) => ({ i, t: +r.date, v: vals[r.id] })).filter((k) => k.v > 0)
-  return rows.map((r, i) => {
-    if (vals[r.id] > 0) return vals[r.id]
-    const a = [...known].reverse().find((k) => k.i < i), b = known.find((k) => k.i > i)
-    if (a && b) return b.t === a.t ? a.v : Math.round(a.v + ((b.v - a.v) * (+r.date - a.t)) / (b.t - a.t))
-    return a ? a.v : b ? Math.max(floor || 0, Math.min(b.v, floor || b.v)) : floor || 0
-  })
+  const n = rows.length, out = new Array(n)
+  // nearest known reading before and after each row, found in two sweeps
+  const prev = new Array(n), next = new Array(n)
+  let p = -1
+  for (let i = 0; i < n; i++) { prev[i] = p; if (vals[rows[i].id] > 0) p = i }
+  let q = -1
+  for (let i = n - 1; i >= 0; i--) { next[i] = q; if (vals[rows[i].id] > 0) q = i }
+  for (let i = 0; i < n; i++) {
+    const v = vals[rows[i].id]
+    if (v > 0) { out[i] = v; continue }
+    const a = prev[i] >= 0 ? { t: +rows[prev[i]].date, v: vals[rows[prev[i]].id] } : null
+    const b = next[i] >= 0 ? { t: +rows[next[i]].date, v: vals[rows[next[i]].id] } : null
+    if (a && b) out[i] = b.t === a.t ? a.v : Math.round(a.v + ((b.v - a.v) * (+rows[i].date - a.t)) / (b.t - a.t))
+    else out[i] = a ? a.v : b ? Math.max(floor || 0, Math.min(b.v, floor || b.v)) : floor || 0
+  }
+  return out
 }
 
 // A reading is out of order when an earlier date already shows more kilometres.
@@ -42,7 +51,8 @@ export function OdoSheet({ onClose }) {
   const [frozen, setFrozen] = useState(null)   // the scale is held still while a point is dragged
   const [ref, w] = useWidth()
   const drag = useRef(null)
-  const [view, setView] = useState(null)   // the visible stretch of time, [from, to]; null shows everything
+  // the visible stretch of time, [from, to]; null shows everything. A long history opens on its last year.
+  const [view, setView] = useState(() => (rows.length > 250 ? [+rows[rows.length - 1].date - 365 * 864e5, Math.max(+rows[rows.length - 1].date, +rows[0].date + 864e5)] : null))
   const touch = useRef(new Map())
   const gest = useRef(null)
   const svgRef = useRef(null)
@@ -69,7 +79,8 @@ export function OdoSheet({ onClose }) {
     if (!typ) return []
     const [lo, hi] = consBand(typ), out = []
     const known = rows.map((r) => ({ id: r.id, t: +r.date, v: vals[r.id] })).filter((k) => k.v > 0)
-    const fits = (id, v) => { const i = known.findIndex((k) => k.id === id); return i >= 0 && v > (known[i - 1]?.v ?? 0) && v < (known[i + 1]?.v ?? Infinity) }
+    const at = new Map(known.map((k, i) => [k.id, i]))
+    const fits = (id, v) => { const i = at.get(id); return i != null && v > (known[i - 1]?.v ?? 0) && v < (known[i + 1]?.v ?? Infinity) }
     let from = null, acc = 0
     for (const r of rows) {
       if (r.type !== 'fuel') continue
@@ -298,7 +309,7 @@ export function OdoSheet({ onClose }) {
           </div>
 
           <ol className="odo-list" ref={listRef}>
-            {rows.map((r, i) => (
+            {rows.map((r, i) => (!inView(r) ? null : (
               <li key={r.id} data-id={r.id} className={`${sel === r.id ? 'on' : ''}${bad.has(r.id) ? ' bad' : ''}`}>
                 <label>
                   <span className="odo-when">{fmt.dmy(r.date)}</span>
@@ -307,8 +318,9 @@ export function OdoSheet({ onClose }) {
                     onFocus={() => pick(r.id)} onChange={(e) => put(r.id, +e.target.value.replace(/\D/g, '').slice(0, 7))} /><i>km</i></span>
                 </label>
               </li>
-            ))}
+            )))}
           </ol>
+          {view && <p className="sub">{O.listInView}</p>}
         </>}
 
         <footer>

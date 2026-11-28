@@ -81,6 +81,7 @@ export function EntryRow({ e, thumbs, swipe, span }) {
   // On a touch screen a row slides left to show Edit and Delete.
   const [dx, setDx] = useState(0)
   const g = useRef(null)
+  const moved = useRef(false)
   const can = swipe && e.mine
   const touch = can ? {
     onPointerDown: (ev) => { if (ev.pointerType !== 'mouse') g.current = { x: ev.clientX, y: ev.clientY, base: dx, on: false } },
@@ -94,7 +95,6 @@ export function EntryRow({ e, thumbs, swipe, span }) {
     onPointerUp: () => { const s = g.current; g.current = null; if (s?.on) { s.moved = true; setDx((v) => (v < -60 ? -136 : 0)); moved.current = true; setTimeout(() => { moved.current = false }, 50) } },
     onPointerCancel: () => { g.current = null; setDx((v) => (v < -60 ? -136 : 0)) },
   } : {}
-  const moved = useRef(false)
   const ppl = span && e.type === 'fuel' && e.litres > 0 && !e.litresEst ? e.amount / e.litres : null
   const where = ppl != null && span[1] > span[0] ? (ppl - span[0]) / (span[1] - span[0]) : null
   const n = fileCount[e.id] || 0

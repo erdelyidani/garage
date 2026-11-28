@@ -1179,3 +1179,13 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 .fc-years li { display: grid; gap: 1px; padding-top: var(--s2); border-top: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .fc-years b { font-size: var(--t-lead); font-weight: 700; letter-spacing: -.01em; }
 @media (prefers-reduced-motion: reduce) { .fc-wipe, .fc-mark { animation: none; } }
+/* narrow phones (320 px) */
+.cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-day { min-height: 0; min-width: 0; }
+.field, .field .input, .fields > * { min-width: 0; }
+.input input, input[type="date"] { min-width: 0; max-width: 100%; }
+.settings { grid-template-columns: minmax(0, 1fr); }
+.settings > *, .card, .page { min-width: 0; }
+.head-row { flex-wrap: wrap; gap: var(--s2) var(--s3); }
+.head-row h1, .page-head h1 { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 359.98px) { .page-head h1 { font-size: 26px; } .sheet > header h2 { font-size: 20px; } }

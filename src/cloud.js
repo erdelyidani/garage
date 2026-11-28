@@ -33,6 +33,18 @@ const cacheKey = (uid) => `garage.cache.${uid}`
 export const readCache = (uid) => { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || 'null') } catch { return null } }
 export const writeCache = (uid, data) => { try { localStorage.setItem(cacheKey(uid), JSON.stringify(data)) } catch { /* cache is optional */ } }
 
+// One request returns at most 1000 rows, so long logs are read page by page. The id is a tie-breaker
+// that keeps the order stable between pages.
+async function allRows(table, order) {
+  const size = 1000, out = []
+  for (let from = 0; from < 200000; from += size) {
+    const page = await ok(sb.from(table).select('*').order(order).order('id').range(from, from + size - 1))
+    out.push(...(page || []))
+    if (!page || page.length !== size) break   // a short page is the last one; a longer one means paging was ignored
+  }
+  return out
+}
+
 export function makeApi(user) {
   const uid = user.id
   const raw = {
@@ -40,8 +52,8 @@ export function makeApi(user) {
     async loadAll() {
       const [cars, entries, files, profile] = await Promise.all([
         ok(sb.from('cars').select('*').order('created_at')),
-        ok(sb.from('entries').select('*').order('date')),
-        ok(sb.from('files').select('*').order('created_at')),
+        allRows('entries', 'date'),
+        allRows('files', 'created_at'),
         ok(sb.from('profiles').select('settings').eq('id', uid).maybeSingle()),
       ])
       const added = {}

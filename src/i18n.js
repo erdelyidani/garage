@@ -129,7 +129,7 @@ export const STR = {
       badNote: (n) => (n === 1 ? '1 reading is lower than an earlier one. Drag it into line or type the right value.' : `${n} readings are lower than an earlier one. Drag them into line or type the right values.`),
       fill: (n) => (n ? `Fill in ${n} missing with estimates` : 'Nothing missing'),
       undo: 'Undo changes', noChange: 'No changes',
-      zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomAll: 'Whole period', zoomHint: 'Pinch or use the buttons to zoom in time, drag sideways to move.',
+      listInView: 'The list shows the readings in the period on the chart.', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomAll: 'Whole period', zoomHint: 'Pinch or use the buttons to zoom in time, drag sideways to move.',
       save: (n) => (n === 1 ? 'Save 1 reading' : `Save ${n} readings`),
       saved: (n) => (n === 1 ? 'Reading saved' : `${n} readings saved`),
     },
@@ -259,6 +259,7 @@ export const STR = {
       del: 'Delete this car', delAsk: (n) => `Delete ${n} with all its entries and files? This cannot be undone.`, delGo: 'Delete car', deleted: 'Car deleted',
     },
     stats: {
+      noDataHint: 'The log has entries, just not in this period.',
       odoFcTitle: 'Odometer, the next three years', odoFcUnit: 'km a year at the recent pace', odoFcReach: (km, m) => `At this pace the car reaches ${km} km around ${m}.`, odoFcNote: 'The band is where the reading is expected to fall four times out of five; it widens because driving habits change.',
       vsBefore: 'vs the period before', avgMonth: (m) => `${m} a month on average`, peak: (mo, m) => `Most in ${mo}: ${m}`, allCats: 'Everything',
       shareTitle: 'Where the money goes', shareNote: 'Tap a slice to look at that category alone.',
@@ -482,7 +483,7 @@ export const STR = {
       badNote: (n) => (n === 1 ? '1 óraállás kisebb egy korábbinál. Húzd a helyére, vagy írd be a helyes értéket.' : `${n} óraállás kisebb egy korábbinál. Húzd őket a helyükre, vagy írd be a helyes értékeket.`),
       fill: (n) => (n ? `${n} hiányzó kitöltése becsléssel` : 'Nincs hiányzó érték'),
       undo: 'Módosítások visszavonása', noChange: 'Nincs változás',
-      zoomIn: 'Nagyítás', zoomOut: 'Kicsinyítés', zoomAll: 'Teljes időszak', zoomHint: 'Két ujjal vagy a gombokkal nagyíthatsz időben, oldalra húzva léptethetsz.',
+      listInView: 'A lista a grafikonon látható időszak állásait mutatja.', zoomIn: 'Nagyítás', zoomOut: 'Kicsinyítés', zoomAll: 'Teljes időszak', zoomHint: 'Két ujjal vagy a gombokkal nagyíthatsz időben, oldalra húzva léptethetsz.',
       save: (n) => `${n} óraállás mentése`,
       saved: (n) => `${n} óraállás mentve`,
     },
@@ -612,6 +613,7 @@ export const STR = {
       del: 'Autó törlése', delAsk: (n) => `Törlöd ezt: ${n}, minden bejegyzésével és fájljával együtt? Ez nem vonható vissza.`, delGo: 'Autó törlése', deleted: 'Autó törölve',
     },
     stats: {
+      noDataHint: 'A naplóban van adat, csak nem ebben az időszakban.',
       odoFcTitle: 'Kilométeróra a következő három évben', odoFcUnit: 'km évente a mostani ütemben', odoFcReach: (km, m) => `Ebben az ütemben az autó ${m} körül éri el a ${km} km-t.`, odoFcNote: 'A sáv az a tartomány, ahová az óraállás ötből négy esetben várható; azért szélesedik, mert a használat változik.',
       vsBefore: 'az előző időszakhoz képest', avgMonth: (m) => `havonta átlagosan ${m}`, peak: (mo, m) => `Legtöbb: ${mo}, ${m}`, allCats: 'Minden',
       shareTitle: 'Mire megy a pénz', shareNote: 'Érints meg egy szeletet, hogy csak azt a kategóriát lásd.',
@@ -715,6 +717,7 @@ export function makeFmt(lang) {
   const n0 = nf(0), n1 = nf(1), n2 = nf(2)
   const dShort = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' })
   const dLong = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long', year: 'numeric' })
+  const dFull = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric' })
   const mShort = new Intl.DateTimeFormat(loc, { month: 'short' })
   const mLong = new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' })
   const keyDate = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)
@@ -726,7 +729,7 @@ export function makeFmt(lang) {
     compact: (v) => (Math.abs(v) >= 1e6 ? `${(v % 1e6 ? n1 : n0).format(v / 1e6)}M` : Math.abs(v) >= 1000 ? `${(v % 1000 ? n1 : n0).format(v / 1000)}K` : n0.format(v)),
     day: (d) => dShort.format(d),
     date: (d) => dLong.format(d),
-    dmy: (d) => new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric' }).format(d),
+    dmy: (d) => dFull.format(d),
     month: (k) => mShort.format(keyDate(k)).replace('.', ''),
     monthLong: (k) => mLong.format(keyDate(k)),
     signed1: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${n1.format(Math.abs(v))}`,
