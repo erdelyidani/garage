@@ -5,6 +5,7 @@ import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
 import { nextDate } from './extras.js'
+import { CAN_SCAN, readReceipt } from './ocr.js'
 
 const SERVICE_KINDS = ['oil', 'tyres', 'brakes', 'battery', 'inspection', 'repair']
 const COST_KINDS = ['insurance', 'tax', 'vignette', 'parking', 'wash']
@@ -133,6 +134,28 @@ export function EntrySheet({ onClose }) {
   const [loc, setLoc] = useState(null)
   const [tag, setTag] = useState('')
   const [repeat, setRepeat] = useState('none')
+  const [scan, setScan] = useState(null)   // { busy, pct } while reading, { note, warn, read } afterwards
+  const scanIn = useRef(null)
+  const onScan = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = ''
+    if (!file) return
+    setScan({ busy: true, pct: null })
+    try {
+      const rec = await prepare(file)
+      if (rec.error || rec.kind !== 'image') { setScan(null); return setToast(E.badType(file.name)) }
+      setFiles((x) => [...x, rec])
+      if (rec.gps && !loc) setLoc({ ...rec.gps, src: 'photo' })
+      const r = await readReceipt(rec.blob, (p) => setScan({ busy: true, pct: Math.round(p * 100) }))
+      const read = []
+      const patch = {}
+      if (r.total) { patch.total = String(r.total); read.push('total') }
+      if (type === 'fuel' && r.litres) { patch.litres = String(r.litres).replace('.', ','); read.push('litres') }
+      if (r.date) { patch.date = r.date; read.push('date') }
+      if (type === 'fuel' && r.station) { patch.station = r.station; read.push('station') }
+      setF((s) => ({ ...s, ...patch }))
+      setScan(read.length ? { read, note: E.scanned(read.map((k) => E.scanFields[k]).join(', ')), warn: type === 'fuel' && r.agrees === false ? E.scanMismatch : null } : { read, note: E.scanNothing })
+    } catch { setScan({ read: [], note: E.scanFailed }) }
+  }
   const [view, setView] = useState(null)
   const [tried, setTried] = useState(false)
   const first = useRef(null)
@@ -167,7 +190,7 @@ export function EntrySheet({ onClose }) {
     onClose()
   }
   const Field = ({ k, label, unit, mode = 'numeric', ph, wide, optional, innerRef }) => (
-    <label className={`field${show(k) ? ' bad' : ''}${wide ? ' field-wide' : ''}`}>
+    <label className={`field${show(k) ? ' bad' : ''}${wide ? ' field-wide' : ''}${scan?.read?.includes(k) ? ' read' : ''}`}>
       <span>{label}{optional && <small> ({F.optional})</small>}</span>
       <span className="input"><input ref={innerRef} inputMode={mode} autoComplete="off" value={f[k]} onChange={up(k)} placeholder={ph} aria-invalid={!!show(k)} />{unit && <i>{unit}</i>}</span>
       {show(k) && <em>{err[k]}</em>}
@@ -198,6 +221,18 @@ export function EntrySheet({ onClose }) {
         </header>
         <p className="sheet-car">{car.make} {car.name}, {F.lastOdo(fmt.int(lastOdo))}</p>
         <Segmented label={E.title} value={type} onChange={(v) => { setType(v); setTried(false) }} options={Object.entries(E.types)} />
+
+        {CAN_SCAN && (
+          <div className="scan">
+            <button type="button" className="btn scan-btn" disabled={scan?.busy} onClick={() => scanIn.current.click()}>
+              <Icon name="camera" size={20} />{scan?.busy ? (scan.pct == null ? E.scanStart : E.scanning(scan.pct)) : E.scan}
+            </button>
+            {scan?.busy && <span className="meter scan-meter" style={{ '--f': `${scan.pct ?? 4}%` }} />}
+            {!scan && <p className="sub">{E.scanHint}</p>}
+            {scan?.note && <p className={`scan-note${scan.read.length ? ' ok' : ''}`} role="status"><Icon name={scan.read.length ? 'check' : 'alert'} size={18} /><span>{scan.note}{scan.warn ? ` ${scan.warn}` : ''}</span></p>}
+            <input ref={scanIn} type="file" accept="image/*" hidden onChange={onScan} />
+          </div>
+        )}
 
         {type === 'fuel' && (
           <dl className="readout" aria-live="polite">

@@ -761,3 +761,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 .pw-form { display: grid; gap: var(--s2); max-width: 340px; margin: var(--s3) 0; }
 .pw-form .btn { justify-self: start; margin: 0; }
 .settings .confirm .btn { margin-top: 0; }
+
+/* ---------- receipt scan ---------- */
+.scan { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
+.scan-btn { width: 100%; border-style: dashed; border-color: var(--ink-3); background: none; }
+.scan-btn:disabled { opacity: 1; cursor: progress; }
+.scan-meter { margin-top: 0; }
+.scan-note { display: flex; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--t-foot); animation: rise-in .4s var(--out) both; }
+.scan-note.ok { background: var(--accent-soft); color: var(--ink); }
+.scan-note svg { flex: none; margin-top: 1px; }
+.field.read .input { border-color: var(--accent); background: var(--accent-soft); }
