@@ -12,7 +12,7 @@ async function getWorker() {
   if (!workerP) {
     workerP = (async () => {
       const { createWorker } = await import('tesseract.js')
-      return createWorker('hun', 1, {
+      return createWorker(['hun', 'eng'], 1, {
         workerPath: `${BASE}worker.min.js`, corePath: BASE, langPath: BASE, gzip: true,
         logger: (m) => { if (m.status === 'recognizing text') report(m.progress) },
       })
@@ -40,61 +40,92 @@ export async function readReceipt(blob, onProgress) {
   return { text: data.text, ...parseReceipt(data.text) }
 }
 
-const NUM = /\d{1,3}(?:[ . ]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,3})?/g
-function toNum(s) {
+// ---- picking the numbers out of the text ----
+export const CURRENCIES = ['HUF', 'EUR', 'CZK', 'PLN', 'RON', 'CHF', 'GBP', 'USD']
+const CUR_SIGNS = [['HUF', /\bft\b|\bhuf\b|forint/i], ['EUR', /€|\beur\b|\beuro\b/i], ['CZK', /\bkč\b|\bkc\b|\bczk\b/i], ['PLN', /\bzł\b|\bzl\b|\bpln\b/i],
+  ['RON', /\bron\b|\blei\b/i], ['CHF', /\bchf\b/i], ['GBP', /£|\bgbp\b/i], ['USD', /\busd\b|\$/i]]
+const NUM = /\d{1,3}(?:[  .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,3})?/g
+// An amount of money: the last separator followed by one or two digits is the decimal mark, others group thousands.
+function money(s) {
   s = s.replace(/[\s ]/g, '')
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '')
-  const v = parseFloat(s.replace(',', '.'))
+  const m = /^(.*?)[.,](\d{1,2})$/.exec(s)
+  const v = m ? parseFloat(`${m[1].replace(/[.,]/g, '')}.${m[2]}`) : parseFloat(s.replace(/[.,]/g, ''))
   return Number.isFinite(v) ? v : null
 }
-const nums = (line) => (line.match(NUM) || []).map(toNum).filter((v) => v != null)
-const BRANDS = ['MOL', 'OMV', 'Shell', 'Orlen', 'Lukoil', 'Avia', 'Auchan', 'Tesco', 'Mobil Petrol', 'Envi', 'Aral', 'Esso', 'Eni', 'Agip', 'INA', 'Slovnaft', 'Petrom', 'Rompetrol', 'JET', 'BP']
+// A measured quantity or unit price ("41,30", "1.579"): the separator is always the decimal mark.
+const dec = (s) => { const v = parseFloat(s.replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) ? v : null }
+const amounts = (line) => (line.match(NUM) || []).map(money).filter((v) => v != null)
+const BRANDS = ['MOL', 'OMV', 'Shell', 'Orlen', 'Lukoil', 'Avia', 'Auchan', 'Tesco', 'Mobil Petrol', 'Envi', 'Aral', 'Esso', 'Eni', 'Agip', 'INA', 'Slovnaft', 'Petrom', 'Rompetrol', 'JET', 'BP',
+  'Total', 'TotalEnergies', 'Petrol', 'Tifon', 'Crodux', 'Benzina', 'Circle K', 'Q8', 'Tamoil', 'Turmöl', 'Eurooil', 'Repsol', 'Cepsa', 'Gazprom', 'NIS', 'EKO', 'Socar', 'Migrol', 'Coop', 'Texaco']
+const UNIT = '(?:liter|litre|litri|litrů|litrov|ltr|lit|l)'
+// On receipt print a lone lowercase "l" is very often read as 1, I or |, so next to an x or a slash those count as the unit too.
+const UNIT_ISH = `(?:${UNIT}|[1I|]{1,2})`
+const TOTAL_WORDS = [
+  /fizetend/i, /v[ée]g[öo0]sszeg/i, /[öo0]sszesen/i,
+  /zu\s*zahlen|gesamtbetrag|endbetrag|rechnungsbetrag/i, /\bsumme\b|\bgesamt\b|\bbetrag\b/i,
+  /amount\s*due|grand\s*total|\btotale?\b|\bimporto\b|\bmontant\b|\bnet\s*[àa]\s*payer/i,
+  /ukupno|skupaj|za\s*pla[cč]ilo|znesek/i, /\bspolu\b|celkem|k\s*[úu]hrad[ěe]/i, /\bsuma\b|\brazem\b|do\s*zap[łl]aty|\bde\s*plat[ăa]\b/i,
+  /bankk[áa]rtya|k[ée]szp[ée]nz|\bkarte\b|\bcard\b|\bkartica\b/i, /[öo0]sszeg|\bamount\b/i,
+]
+const NOT_TOTAL = /netto|mwst|ust\b|\bvat\b|[áa]fa\b|\btax\b|sub\s*total|zwischensumme|\bpdv\b|\bdph\b|\btva\b|\biva\b/i
 
 export function parseReceipt(text) {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const out = {}
+  const okL = (v) => v > 1 && v < 200, okP = (v) => v > 0.4 && v < 1500
 
-  // litres and price per litre, e.g. "41,30 l x 627,1 Ft/l" or separate "41,30 L" and "627,1 Ft/l"
+  // litres and unit price together ("41,30 l x 627,1" or "1,579 EUR/l x 39,55 l"), else each on its own
   for (const l of lines) {
-    const m = /(\d{1,3}[.,]\d{1,3})\s*(?:l|liter|ltr)?\s*[x×*]\s*(\d{3,4}(?:[.,]\d{1,2})?)/i.exec(l)
-    if (m) { const a = toNum(m[1]), b = toNum(m[2]); if (a > 1 && a < 200 && b > 200 && b < 1500) { out.litres = a; out.ppl = b; break } }
+    const m = new RegExp(`(\\d{1,4}[.,]\\d{1,3}|\\d{3,4})\\s*(?:[a-z€]{1,4}\\s*/\\s*)?${UNIT_ISH}?\\s*[x×*]\\s*(\\d{1,4}[.,]\\d{1,3}|\\d{3,4})`, 'i').exec(l)
+    if (!m) continue
+    let a = dec(m[1]), b = dec(m[2])
+    const firstIsPrice = new RegExp(`^\\s*(?:[a-z€]{1,4}\\s*)?/\\s*${UNIT_ISH}`, 'i').test(l.slice(m.index + m[1].length)) || (a < 4 && b > 4)
+    if (firstIsPrice) [a, b] = [b, a]
+    if (okL(a) && okP(b)) { out.litres = a; out.ppl = b; break }
   }
   if (out.litres == null) for (const l of lines) {
-    const m = /(\d{1,3}[.,]\d{1,3})\s*(?:liter|ltr|l)\b/i.exec(l)
-    if (m) { const a = toNum(m[1]); if (a > 1 && a < 200) { out.litres = a; break } }
+    const m = new RegExp(`(\\d{1,3}[.,]\\d{1,3})\\s*${UNIT}\\b`, 'i').exec(l)
+    if (m && okL(dec(m[1])) && !/\/\s*$/.test(l.slice(0, m.index + m[1].length))) { out.litres = dec(m[1]); break }
   }
   if (out.ppl == null) for (const l of lines) {
-    const m = /(\d{3,4}(?:[.,]\d{1,2})?)\s*(?:ft|huf)?\s*\/\s*(?:liter|ltr|l)\b/i.exec(l)
-    if (m) { const b = toNum(m[1]); if (b > 200 && b < 1500) { out.ppl = b; break } }
+    const m = new RegExp(`(\\d{1,4}(?:[.,]\\d{1,3})?)\\s*(?:[a-zč€ł]{1,4})?\\s*/\\s*${UNIT_ISH}(?![a-z0-9])`, 'i').exec(l)
+    if (m && okP(dec(m[1]))) { out.ppl = dec(m[1]); break }
   }
 
-  // total: the line that says so, strongest wording first; accents are often lost by the reader
-  const words = [/fizetend/i, /v[ée]g[öo0]sszeg/i, /[öo0]sszesen/i, /\btotal\b/i, /bankk[áa]rtya|k[ée]szp[ée]nz/i, /[öo0]sszeg/i]
-  for (const w of words) {
-    const hit = lines.map((l, i) => ({ l, i })).filter(({ l }) => w.test(l))
-    for (const { l, i } of hit) {
-      const v = [...nums(l), ...(nums(l).length ? [] : nums(lines[i + 1] || ''))].filter((x) => x >= 100 && x < 2000000)
-      if (v.length) { out.total = Math.round(Math.max(...v)); break }
+  // currency: a sign printed on the receipt, else guessed from the size of the unit price
+  const found = CUR_SIGNS.map(([c, re]) => [c, (text.match(new RegExp(re.source, 'gi')) || []).length]).filter(([, n]) => n).sort((x, y) => y[1] - x[1])
+  out.currency = found[0]?.[0] || (out.ppl && out.ppl < 10 ? 'EUR' : 'HUF')
+  const whole = out.currency === 'HUF'
+
+  for (const w of TOTAL_WORDS) {
+    for (let i = 0; i < lines.length; i++) {
+      if (!w.test(lines[i]) || NOT_TOTAL.test(lines[i])) continue
+      let v = amounts(lines[i])
+      if (!v.length) v = amounts(lines[i + 1] || '')
+      v = v.filter((x) => (whole ? x >= 100 : x >= 1) && x < 5000000)
+      if (v.length) { out.total = whole ? Math.round(Math.max(...v)) : Math.max(...v); break }
     }
     if (out.total != null) break
   }
 
-  // the three numbers should agree: fill a missing one, and flag a mismatch
-  if (out.total == null && out.litres && out.ppl) { out.total = Math.round(out.litres * out.ppl); out.derived = 'total' }
-  if (out.litres == null && out.total && out.ppl) { out.litres = Math.round((out.total / out.ppl) * 100) / 100; out.derived = 'litres' }
+  const r2 = (v) => Math.round(v * 100) / 100
+  if (out.total == null && out.litres && out.ppl) { out.total = whole ? Math.round(out.litres * out.ppl) : r2(out.litres * out.ppl); out.derived = 'total' }
+  if (out.litres == null && out.total && out.ppl) { out.litres = r2(out.total / out.ppl); out.derived = 'litres' }
   if (out.total && out.litres && out.ppl) out.agrees = Math.abs(out.litres * out.ppl - out.total) / out.total < 0.03
 
   for (const l of lines) {
     let m = /(20\d{2})\s?[.\-/]\s?(\d{1,2})\s?[.\-/]\s?(\d{1,2})/.exec(l), y, mo, d
     if (m) [y, mo, d] = [+m[1], +m[2], +m[3]]
-    else if ((m = /\b(\d{1,2})[.\-/](\d{1,2})[.\-/](20\d{2})/.exec(l))) [d, mo, y] = [+m[1], +m[2], +m[3]]
+    else if ((m = /\b(\d{1,2})\s?[.\-/]\s?(\d{1,2})\s?[.\-/]\s?(20\d{2})/.exec(l))) [d, mo, y] = [+m[1], +m[2], +m[3]]
+    else if ((m = /\b(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2})\b/.exec(l))) [d, mo, y] = [+m[1], +m[2], 2000 + +m[3]]
     if (m && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
       const date = new Date(y, mo - 1, d)
-      if (date <= new Date()) { out.date = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; break }
+      if (date <= new Date() && y >= 2015) { out.date = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; break }
     }
   }
   const head = lines.slice(0, 12).join(' ')
-  const brand = BRANDS.find((b) => new RegExp(`\\b${b}\\b`, 'i').test(head)) || BRANDS.find((b) => new RegExp(`\\b${b}\\b`, 'i').test(text))
+  const has = (b, t) => new RegExp(`(^|[^a-z])${b.replace(/ /g, '\\s*')}([^a-z]|$)`, 'i').test(t)
+  const brand = BRANDS.filter((b) => b !== 'Total' && b !== 'Petrol' && b !== 'Coop').find((b) => has(b, head)) || BRANDS.find((b) => b !== 'Total' && has(b, head))
   if (brand) out.station = brand
   return out
 }

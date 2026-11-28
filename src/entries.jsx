@@ -5,7 +5,8 @@ import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
 import { nextDate } from './extras.js'
-import { CAN_SCAN, readReceipt } from './ocr.js'
+import { CAN_SCAN, readReceipt, CURRENCIES } from './ocr.js'
+import { rateToHuf } from './places.js'
 
 const SERVICE_KINDS = ['oil', 'tyres', 'brakes', 'battery', 'inspection', 'repair']
 const COST_KINDS = ['insurance', 'tax', 'vignette', 'parking', 'wash']
@@ -134,6 +135,8 @@ export function EntrySheet({ onClose }) {
   const [loc, setLoc] = useState(null)
   const [tag, setTag] = useState('')
   const [repeat, setRepeat] = useState('none')
+  const [cur, setCur] = useState('HUF')
+  const [rate, setRate] = useState(1)   // forints per unit of the chosen currency; null while unknown
   const [scan, setScan] = useState(null)   // { busy, pct } while reading, { note, warn, read } afterwards
   const scanIn = useRef(null)
   const onScan = async (e) => {
@@ -148,12 +151,13 @@ export function EntrySheet({ onClose }) {
       const r = await readReceipt(rec.blob, (p) => setScan({ busy: true, pct: Math.round(p * 100) }))
       const read = []
       const patch = {}
-      if (r.total) { patch.total = String(r.total); read.push('total') }
+      if (r.total) { patch.total = String(r.total).replace('.', ','); read.push('total') }
+      if (r.total && r.currency && CURRENCIES.includes(r.currency)) setCur(r.currency)
       if (type === 'fuel' && r.litres) { patch.litres = String(r.litres).replace('.', ','); read.push('litres') }
       if (r.date) { patch.date = r.date; read.push('date') }
       if (type === 'fuel' && r.station) { patch.station = r.station; read.push('station') }
       setF((s) => ({ ...s, ...patch }))
-      setScan(read.length ? { read, note: E.scanned(read.map((k) => E.scanFields[k]).join(', ')), warn: type === 'fuel' && r.agrees === false ? E.scanMismatch : null } : { read, note: E.scanNothing })
+      setScan(read.length ? { read, note: E.scanned(read.map((k) => E.scanFields[k]).join(', ')), warn: [type === 'fuel' && r.agrees === false ? E.scanMismatch : null, r.total && r.currency !== 'HUF' ? E.scannedCur(r.currency) : null].filter(Boolean).join(' ') || null } : { read, note: E.scanNothing })
     } catch { setScan({ read: [], note: E.scanFailed }) }
   }
   const [view, setView] = useState(null)
@@ -163,19 +167,29 @@ export function EntrySheet({ onClose }) {
   useEffect(() => { first.current?.focus() }, [])
   useEscape(() => (view ? setView(null) : onClose()))
 
-  const odo = num(f.odo), litres = num(f.litres), total = num(f.total)
+  useEffect(() => {
+    if (cur === 'HUF') { setRate(1); return }
+    let live = true
+    setRate(null)
+    rateToHuf(cur, f.date).then((r) => { if (live) setRate(r || 0) })
+    return () => { live = false }
+  }, [cur, f.date])
+  const odo = num(f.odo), litres = num(f.litres), paid = num(f.total)
+  const total = paid != null && rate ? paid * rate : cur === 'HUF' ? paid : null
+  const origNote = cur !== 'HUF' && paid ? `${f.total.trim()} ${cur}` : ''
+  const withOrig = (n) => [n, origNote].filter(Boolean).join(', ')
   const err = type === 'fuel' ? {
     odo: odo == null || odo <= lastOdo ? F.errOdo(fmt.int(lastOdo)) : null,
     litres: litres == null || litres <= 0 ? F.errLitres : litres > car.tank * 1.05 ? F.errTank(car.tank) : null,
-    total: total == null || total <= 0 ? F.errTotal : null,
-  } : { total: total == null || total <= 0 ? E.errAmount : null }
+    total: paid == null || paid <= 0 ? F.errTotal : total == null ? E.rateMissing : null,
+  } : { total: paid == null || paid <= 0 ? E.errAmount : total == null ? E.rateMissing : null }
   const ok = !Object.values(err).some(Boolean)
   const id = useRef(newId()).current
   const draft = !ok ? null : type === 'fuel'
-    ? { id, type, kind: 'fuel', cat: 'fuel', date: f.date, odo, litres, amount: Math.round(total), full: f.full, station: f.station.trim() }
+    ? { id, type, kind: 'fuel', cat: 'fuel', date: f.date, odo, litres, amount: Math.round(total), full: f.full, station: f.station.trim(), note: origNote }
     : type === 'service'
-      ? { id, type, kind: f.kind, cat: 'maint', date: f.date, odo: odo || null, amount: Math.round(total), workshop: f.workshop.trim(), note: f.note.trim() }
-      : { id, type, kind: f.costKind, cat: KIND_CAT[f.costKind], date: f.date, amount: Math.round(total), note: f.note.trim() }
+      ? { id, type, kind: f.kind, cat: 'maint', date: f.date, odo: odo || null, amount: Math.round(total), workshop: f.workshop.trim(), note: withOrig(f.note.trim()) }
+      : { id, type, kind: f.costKind, cat: KIND_CAT[f.costKind], date: f.date, amount: Math.round(total), note: withOrig(f.note.trim()) }
   const cons = useMemo(() => {
     if (!draft || type !== 'fuel' || !draft.full) return null
     return fuelSeries(mergeEntries({ entries }, [draft])).find((r) => r.id === id)?.cons ?? null
@@ -192,7 +206,11 @@ export function EntrySheet({ onClose }) {
   const Field = ({ k, label, unit, mode = 'numeric', ph, wide, optional, innerRef }) => (
     <label className={`field${show(k) ? ' bad' : ''}${wide ? ' field-wide' : ''}${scan?.read?.includes(k) ? ' read' : ''}`}>
       <span>{label}{optional && <small> ({F.optional})</small>}</span>
-      <span className="input"><input ref={innerRef} inputMode={mode} autoComplete="off" value={f[k]} onChange={up(k)} placeholder={ph} aria-invalid={!!show(k)} />{unit && <i>{unit}</i>}</span>
+      <span className="input"><input ref={innerRef} inputMode={k === 'total' ? 'decimal' : mode} autoComplete="off" value={f[k]} onChange={up(k)} placeholder={ph} aria-invalid={!!show(k)} />
+        {k === 'total' ? (
+          <select className="cur" aria-label={E.currency} value={cur} onChange={(e) => setCur(e.target.value)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c === 'HUF' ? 'Ft' : c}</option>)}</select>
+        ) : unit && <i>{unit}</i>}</span>
+      {k === 'total' && cur !== 'HUF' && paid > 0 && <small className="sub">{rate == null ? E.rateWait : rate ? E.approx(fmt.money(paid * rate), fmt.n2(rate), cur) : E.rateMissing}</small>}
       {show(k) && <em>{err[k]}</em>}
     </label>
   )
@@ -289,7 +307,8 @@ export function EntrySheet({ onClose }) {
           <p className="sub">{E.filesHint}</p>
         </section>
 
-        <LocEditor loc={loc} onChange={setLoc} />
+        <LocEditor loc={loc} onChange={setLoc} fuel={type === 'fuel'} near={lastFuel?.loc}
+          onPlace={(p) => setF((x) => (type === 'fuel' ? { ...x, station: p.label } : type === 'service' ? { ...x, workshop: x.workshop || p.label } : x))} />
 
         <footer>
           <button type="button" className="btn" onClick={onClose}>{F.cancel}</button>
@@ -345,7 +364,7 @@ export function EntryDetail({ entry, onClose }) {
           {!files.length && <p className="sub">{t.entry.filesHint}</p>}
         </section>
         <div className="fields detail-tag"><TagField value={entry.tag || ''} onChange={(v) => setTag(entry.id, v)} /></div>
-        <LocEditor loc={entry.loc} onChange={(l) => setLoc(entry.id, l)} />
+        <LocEditor loc={entry.loc} onChange={(l) => setLoc(entry.id, l)} fuel={entry.type === 'fuel'} />
         {entry.mine && (
           <footer><button className="btn btn-danger" onClick={() => { removeEntry(entry.id); setToast(t.entry.deleted); onClose() }}>{t.entry.del}</button></footer>
         )}

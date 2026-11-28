@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css'
 import { feature } from 'topojson-client'
 import world from 'world-atlas/countries-50m.json'
 import { useApp, Icon } from './ui.jsx'
+import { CAN_SEARCH, searchPlaces, fuelNear } from './places.js'
 
 const CITIES = [
   ['Budapest', 47.4979, 19.0402], ['Győr', 47.6875, 17.6504], ['Pécs', 46.0727, 18.2323], ['Szeged', 46.253, 20.1414],
@@ -76,8 +77,60 @@ export function MapView({ points = [], pin, onPick, height = 280, popup }) {
 
 const coords = (l) => `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`
 
+function PlaceSearch({ fuel, near, pin, onPick }) {
+  const { t, fmt, setToast } = useApp()
+  const L_ = t.loc
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState(null)   // null = nothing asked yet
+  const [busy, setBusy] = useState(false)
+  const seq = useRef(0)
+  const run = async (fn) => {
+    const mine = ++seq.current
+    setBusy(true)
+    try { const r = await fn(); if (mine === seq.current) setRes(r) }
+    catch { if (mine === seq.current) { setRes(null); setToast(L_.searchFailed) } }
+    if (mine === seq.current) setBusy(false)
+  }
+  useEffect(() => {
+    if (q.trim().length < 3) { seq.current++; setRes(null); setBusy(false); return }
+    const id = setTimeout(() => run(() => searchPlaces(q.trim(), { fuelOnly: fuel, near: pin || near })), 380)
+    return () => clearTimeout(id)
+  }, [q, fuel])
+  const nearMe = () => {
+    if (!navigator.geolocation) return setToast(L_.noGeo)
+    navigator.geolocation.getCurrentPosition((p) => run(() => fuelNear({ lat: p.coords.latitude, lng: p.coords.longitude })), () => setToast(L_.noGeo), { timeout: 8000 })
+  }
+  return (
+    <div className="place-search">
+      <label className="input"><Icon name="search" size={18} /><span className="sr">{L_.search}</span>
+        <input type="search" value={q} placeholder={fuel ? L_.searchFuel : L_.searchAny} autoComplete="off" enterKeyHint="search" onChange={(e) => setQ(e.target.value)} /></label>
+      {fuel && (
+        <div className="loc-actions">
+          <button type="button" className="chip" onClick={nearMe}><Icon name="target" size={16} />{L_.nearby}</button>
+          {pin && <button type="button" className="chip" onClick={() => run(() => fuelNear(pin))}><Icon name="pin" size={16} />{L_.nearPin}</button>}
+        </div>
+      )}
+      {busy && <p className="sub">{L_.searching}</p>}
+      {res && !busy && !res.length && <p className="sub">{L_.noResults}</p>}
+      {res && res.length > 0 && (
+        <ul className="place-results">
+          {res.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => { onPick(p); setRes(null); setQ('') }}>
+                <span className="row-ico" style={{ '--k': p.fuel ? 'var(--c-fuel)' : 'var(--ink-3)' }}><Icon name={p.fuel ? 'fuel' : 'pin'} size={16} /></span>
+                <span className="row-main"><span className="row-title">{p.name}</span><span className="row-sub">{p.where}</span></span>
+                {p.dist != null && <span className="row-sub">{L_.away(p.dist < 10 ? fmt.n1(p.dist) : fmt.int(p.dist))}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 // Shows an entry's location and lets the person set it: from a map tap or the device's position.
-export function LocEditor({ loc, onChange }) {
+export function LocEditor({ loc, onChange, fuel, near, onPlace }) {
   const { t, setToast } = useApp()
   const [open, setOpen] = useState(false)
   const here = () => {
@@ -94,6 +147,7 @@ export function LocEditor({ loc, onChange }) {
       {loc ? (
         <p className="loc-line"><Icon name="pin" size={18} /><span><b>{coords(loc)}</b><small>{t.loc.src[loc.src] || t.loc.src.manual}</small></span></p>
       ) : <p className="sub">{t.loc.none}</p>}
+      {CAN_SEARCH && <PlaceSearch fuel={fuel} near={near} pin={loc} onPick={(p) => { onChange({ lat: p.lat, lng: p.lng, src: 'search' }); onPlace?.(p) }} />}
       {(open || loc) && <MapView pin={loc} onPick={open ? (p) => onChange({ ...p, src: 'manual' }) : undefined} height={open ? 240 : 150} />}
       {open && <p className="sub">{t.loc.hint}</p>}
       <div className="loc-actions">

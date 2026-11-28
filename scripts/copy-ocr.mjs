@@ -9,5 +9,6 @@ const files = [
   ['node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js'],
   ['node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', 'tesseract-core-relaxedsimd-lstm.wasm.js'],
   ['node_modules/@tesseract.js-data/hun/4.0.0_best_int/hun.traineddata.gz', 'hun.traineddata.gz'],
+  ['node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'eng.traineddata.gz'],
 ]
 for (const [from, to] of files) if (existsSync(from)) cpSync(from, `${out}/${to}`)
