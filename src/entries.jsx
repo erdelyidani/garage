@@ -127,7 +127,7 @@ export function EntrySheet({ onClose }) {
   const M = t.more
   const F = t.fuel, E = t.entry
   const fs = useMemo(() => entries.filter((e) => e.type === 'fuel'), [entries])
-  const lastOdo = fs.length ? fs[fs.length - 1].odo : car.startOdo
+  const lastOdo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
   const lastFuel = fs[fs.length - 1]
   const [type, setType] = useState('fuel')
   const [f, setF] = useState({ date: isoDay(now), odo: '', litres: '', total: '', full: true, station: '', kind: 'oil', costKind: 'insurance', workshop: '', note: '' })
@@ -329,8 +329,8 @@ export function EntryDetail({ entry, onClose }) {
   const facts = [
     [t.fuel.date, fmt.date(entry.date)],
     entry.odo && [t.fuel.odometer, `${fmt.int(entry.odo)} km`],
-    fuel && [t.fuel.litres, `${fmt.n2(entry.litres)} l${entry.full ? '' : ` (${t.log.partial})`}`],
-    fuel && [t.fuel.ppl, `${fmt.n1(fuel.ppl)} Ft/l`],
+    fuel && entry.litres > 0 && [t.fuel.litres, `${fmt.n2(entry.litres)} l${entry.full === false ? ` (${t.log.partial})` : ''}`],
+    fuel?.ppl != null && [t.fuel.ppl, `${fmt.n1(fuel.ppl)} Ft/l`],
     fuel?.dist && [t.fuel.dist, `${fmt.int(fuel.dist)} km`],
     fuel?.cons != null && [t.fuel.cons, `${fmt.n1(fuel.cons)} l/100 km`],
     entry.station && [t.fuel.station, entry.station],

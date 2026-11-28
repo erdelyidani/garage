@@ -78,7 +78,7 @@ export function EntryRow({ e, thumbs }) {
   const { t, fmt, fileCount, openEntry, atts } = useApp()
   const n = fileCount[e.id] || 0
   const sub = e.type === 'fuel'
-    ? [`${fmt.n1(e.litres)} l`, e.station, !e.full && t.log.partial].filter(Boolean).join(', ')
+    ? [e.litres > 0 && `${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
     : [e.workshop, e.note, e.odo && `${fmt.int(e.odo)} km`].filter(Boolean).join(', ')
   return (
     <li>

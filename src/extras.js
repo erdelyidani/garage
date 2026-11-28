@@ -52,13 +52,13 @@ export function yearReview(entries, year, now) {
   const a = aggregate(entries, span(year)), p = aggregate(entries, monthsBetween(new Date(year - 1, 0, 1), new Date(year - 1, 11, 31)))
   const total = a.rows.reduce((x, r) => x + sumRow(r), 0), prev = p.rows.reduce((x, r) => x + sumRow(r), 0)
   if (!total) return null
-  const spots = places(a.fills).filter((s) => s.count >= 2 && s.name).map((s) => ({ ...s, ppl: s.total / s.litres })).sort((x, y) => x.ppl - y.ppl)
+  const spots = places(a.fills).filter((s) => s.count >= 2 && s.name && s.ppl).sort((x, y) => x.ppl - y.ppl)
   const inYear = entries.filter((e) => e.date.getFullYear() === year)
   const biggest = inYear.filter((e) => e.type !== 'fuel').sort((x, y) => y.amount - x.amount)[0]
   const best = [...a.measured].sort((x, y) => x.cons - y.cons)[0]
   const top = a.rows.reduce((x, r) => (sumRow(r) > sumRow(x) ? r : x), a.rows[0])
   return {
-    total, delta: prev ? total / prev - 1 : null, dist: a.dist, fills: a.fills.length, litres: a.fills.reduce((x, f) => x + f.litres, 0), cons: a.avgCons,
+    total, delta: prev ? total / prev - 1 : null, dist: a.dist, fills: a.fills.length, litres: a.fills.reduce((x, f) => x + (f.litres || 0), 0), cons: a.avgCons,
     cheapest: spots[0], priciest: spots.length > 1 ? spots[spots.length - 1] : null, biggest, best, top: { key: top.key, total: sumRow(top) },
   }
 }

@@ -135,7 +135,10 @@ export function fuelSeries(entries) {
   let prev = null, lastFullOdo = null, acc = 0
   for (const e of entries) {
     if (e.type !== 'fuel') continue
-    const row = { ...e, ppl: e.amount / e.litres, dist: prev ? e.odo - prev.odo : null, cons: null }
+    // Older records may hold only the amount paid. They count as spending, but not towards price or consumption.
+    const hasL = e.litres > 0, hasO = e.odo > 0
+    const row = { ...e, ppl: hasL ? e.amount / e.litres : null, dist: prev && hasO ? e.odo - prev.odo : null, cons: null }
+    if (!hasL || !hasO) { lastFullOdo = null; acc = 0; out.push(row); continue }
     if (e.full) {
       if (lastFullOdo != null && e.odo > lastFullOdo) row.cons = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100
       lastFullOdo = e.odo; acc = 0
@@ -173,7 +176,7 @@ export function aggregate(entries, months) {
     const i = idx.get(monthKey(f.date))
     if (i == null) continue
     rows[i].fills.push(f)
-    rows[i].litres += f.litres
+    rows[i].litres += f.litres || 0
     if (f.dist) rows[i].dist += f.dist
   }
   const sum = (fn) => rows.reduce((a, r) => a + fn(r), 0)
@@ -182,6 +185,7 @@ export function aggregate(entries, months) {
   // Average consumption is litres over distance across measured intervals, not a mean of ratios.
   let litresM = 0, distM = 0, acc = 0, lastFull = null
   for (const f of fs) {
+    if (!(f.litres > 0) || !(f.odo > 0)) { lastFull = null; acc = 0; continue }
     if (f.full) {
       if (lastFull != null && idx.has(monthKey(f.date))) { litresM += acc + f.litres; distM += f.odo - lastFull }
       lastFull = f.odo; acc = 0
@@ -219,8 +223,8 @@ export function forecast(entries, now) {
 }
 
 export function reminders(car, entries, now, docs = []) {
-  const fs = entries.filter((e) => e.type === 'fuel')
-  const odo = fs.length ? fs[fs.length - 1].odo : car.startOdo
+  const fs = entries.filter((e) => e.type === 'fuel' && e.odo > 0)
+  const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
   const out = []
   const oil = [...entries].reverse().find((e) => e.kind === 'oil')
@@ -259,10 +263,12 @@ export function places(fills) {
   for (const f of fills) {
     if (!f.loc) continue
     const key = `${f.loc.lat.toFixed(3)},${f.loc.lng.toFixed(3)}`
-    const p = m.get(key) || { key, lat: f.loc.lat, lng: f.loc.lng, name: f.station || '', total: 0, litres: 0, count: 0 }
-    p.total += f.amount; p.litres += f.litres; p.count += 1
+    const p = m.get(key) || { key, lat: f.loc.lat, lng: f.loc.lng, name: f.station || '', total: 0, litres: 0, priced: 0, count: 0 }
+    p.total += f.amount; p.count += 1
+    if (f.litres > 0) { p.litres += f.litres; p.priced += f.amount }
     if (!p.name && f.station) p.name = f.station
     m.set(key, p)
   }
+  for (const p of m.values()) p.ppl = p.litres ? p.priced / p.litres : null
   return [...m.values()].sort((a, b) => b.total - a.total)
 }

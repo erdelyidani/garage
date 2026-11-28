@@ -61,7 +61,7 @@ export function Stats() {
   const rowTotal = (r) => cats.reduce((a, c) => a + r[c], 0)
   const total = cats.reduce((a, c) => a + agg.totals[c], 0)
   const consPts = agg.measured.map((f) => ({ date: f.date, v: f.cons, mark: f.cons === agg.best || f.cons === agg.worst }))
-  const pricePts = agg.fills.map((f) => ({ date: f.date, v: f.ppl }))
+  const pricePts = agg.fills.filter((f) => f.ppl != null).map((f) => ({ date: f.date, v: f.ppl }))
   const prices = pricePts.map((p) => p.v)
   const consScale = consPts.length ? niceScale(agg.best - 0.2, agg.worst + 0.2, 4) : niceScale(0, 10)
   const priceScale = prices.length ? niceScale(Math.min(...prices) - 4, Math.max(...prices) + 4, 4) : niceScale(0, 700)
@@ -130,14 +130,14 @@ export function Stats() {
             <ChartCard wide title={t.loc.mapTitle} figure={spots.length ? t.loc.places(spots.length) : null}
               note={spots.length ? t.loc.mapNote(spots[0].name || t.loc.unnamed, fmt.money(spots[0].total)) : t.loc.noPlaces}>
               {spots.length > 0 && (<>
-                <MapView points={spots} height={300} popup={(p, esc) => `<strong>${esc(p.name || t.loc.unnamed)}</strong><span>${fmt.money(p.total)}</span><small>${t.loc.visits(p.count)}, ${t.loc.avgPrice.toLowerCase()} ${fmt.int(p.total / p.litres)} Ft/l</small>`} />
+                <MapView points={spots} height={300} popup={(p, esc) => `<strong>${esc(p.name || t.loc.unnamed)}</strong><span>${fmt.money(p.total)}</span><small>${t.loc.visits(p.count)}${p.ppl ? `, ${t.loc.avgPrice.toLowerCase()} ${fmt.int(p.ppl)} Ft/l` : ''}</small>`} />
                 <p className="map-fallback sub">{t.loc.outline}</p>
                 <ol className="place-list">
                   {spots.slice(0, 5).map((p) => (
                     <li key={p.key}>
                       <span className="place-bar" style={{ '--w': `${(p.total / spots[0].total) * 100}%` }} />
                       <span className="row-title">{p.name || t.loc.unnamed}</span>
-                      <span className="row-sub">{t.loc.visits(p.count)}, {fmt.int(p.total / p.litres)} Ft/l</span>
+                      <span className="row-sub">{t.loc.visits(p.count)}{p.ppl ? `, ${fmt.int(p.ppl)} Ft/l` : ''}</span>
                       <b>{fmt.money(p.total)}</b>
                     </li>
                   ))}
@@ -159,7 +159,7 @@ export function Stats() {
             <ChartCard title={S.priceTitle} figure={prices.length ? fmt.int(prices[prices.length - 1]) : '–'} unit="Ft/l"
               note={prices.length ? S.priceNote(fmt.int(Math.min(...prices)), `${fmt.int(Math.max(...prices))} Ft`) : null}>
               <Plot {...link(months)} scale={priceScale} yFmt={fmt.int} label={S.priceTitle}
-                tooltip={(i) => { const p = agg.rows[i].fills.map((f) => f.ppl); return <TipRows title={fmt.monthLong(months[i])} rows={[[S.priceTitle, p.length ? `${fmt.int(p.reduce((a, b) => a + b, 0) / p.length)} Ft/l` : '–'], [S.fillUps(p.length), '']]} /> }}>
+                tooltip={(i) => { const p = agg.rows[i].fills.map((f) => f.ppl).filter((v) => v != null); return <TipRows title={fmt.monthLong(months[i])} rows={[[S.priceTitle, p.length ? `${fmt.int(p.reduce((a, b) => a + b, 0) / p.length)} Ft/l` : '–'], [S.fillUps(p.length), '']]} /> }}>
                 {(s) => <Points s={s} months={months} points={pricePts} color="var(--c-fuel)" active={hover ? months.indexOf(hover) : null} />}
               </Plot>
             </ChartCard>
