@@ -1,9 +1,13 @@
 // Map and location editing.
-// The map asks for OpenStreetMap street tiles. Where they cannot load (for example inside the
-// review preview), a built-in layer of country outlines and city names stays visible instead.
+// The map draws a minimal street map in the colours of the active design (see mapstyle.js).
+// Where that cannot load (for example inside the review preview), a built-in layer of country
+// outlines and city names stays visible instead.
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import '@maplibre/maplibre-gl-leaflet'
+import { themedStyle } from './mapstyle.js'
 import { feature } from 'topojson-client'
 import world from 'world-atlas/countries-50m.json'
 import { useApp, Icon } from './ui.jsx'
@@ -28,7 +32,9 @@ function getOutlines() {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 export function MapView({ points = [], pin, onPick, height = 280, popup }) {
-  const el = useRef(null), map = useRef(null), layer = useRef(null), tiles = useRef(false)
+  const el = useRef(null), map = useRef(null), layer = useRef(null), tiles = useRef(false), gl = useRef(null)
+  const app = useApp()
+  const look = app ? `${app.st.theme}/${app.mode}` : 'fixed'
   const fit = () => {
     const m = map.current
     const pts = [...points.map((p) => [p.lat, p.lng]), ...(pin ? [[pin.lat, pin.lng]] : [])]
@@ -42,8 +48,18 @@ export function MapView({ points = [], pin, onPick, height = 280, popup }) {
     m.attributionControl.setPrefix(false)
     m.createPane('outline').style.zIndex = 150
     L.geoJSON(getOutlines(), { pane: 'outline', className: 'geo-land', interactive: false }).addTo(m)
-    const tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m)
-    tl.once('tileload', () => { tiles.current = true; el.current?.classList.add('has-tiles'); if (!onPick) fit() })
+    let dead = false
+    themedStyle(el.current).then((style) => {
+      if (dead) return
+      try {
+        gl.current = L.maplibreGL({ style, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m)
+      } catch {
+        // No WebGL on this device: fall back to the standard OpenStreetMap picture tiles.
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m)
+      }
+      tiles.current = true; el.current?.classList.add('has-tiles')
+      if (!onPick || !pin) fit()
+    }).catch(() => { /* offline or blocked: the outline layer stays */ })
     for (const [name, lat, lng] of CITIES) {
       L.marker([lat, lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'geo-label', html: `<span>${name}</span>`, iconSize: [0, 0] }) }).addTo(m)
     }
@@ -51,8 +67,15 @@ export function MapView({ points = [], pin, onPick, height = 280, popup }) {
     map.current = m
     const ro = new ResizeObserver(() => m.invalidateSize())
     ro.observe(el.current)
-    return () => { ro.disconnect(); m.remove() }
+    return () => { dead = true; ro.disconnect(); m.remove() }
   }, [])
+  // The design or brightness changed: redraw the street map in the new colours.
+  useEffect(() => {
+    const g = gl.current?.getMaplibreMap?.()
+    if (!g) return
+    const id = setTimeout(() => themedStyle(el.current).then((style) => g.setStyle(style)).catch(() => {}), 60)
+    return () => clearTimeout(id)
+  }, [look])
   useEffect(() => {
     if (!onPick) return
     const m = map.current
@@ -156,5 +179,20 @@ export function LocEditor({ loc, onChange, fuel, near, onPlace }) {
         {loc && <button type="button" className="btn btn-small btn-quiet" onClick={() => { onChange(null); setOpen(false) }}>{t.loc.remove}</button>}
       </div>
     </section>
+  )
+}
+
+// Shows the street map in every design side by side. Opened with ?maptest, no sign-in needed.
+export function MapTest() {
+  const pts = [{ key: 'a', lat: 47.4621, lng: 18.953, total: 3, name: 'A' }, { key: 'b', lat: 47.4925, lng: 19.106, total: 2, name: 'B' }, { key: 'c', lat: 47.378, lng: 18.913, total: 1, name: 'C' }]
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, padding: 8 }}>
+      {['light', 'dark'].flatMap((mode) => ['graphite', 'electric', 'forest', 'retro'].map((theme) => (
+        <div key={theme + mode} data-theme={theme} data-mode={mode} style={{ background: 'var(--surface)', color: 'var(--ink)', padding: 8, borderRadius: 16 }}>
+          <b style={{ display: 'block', padding: '2px 4px 8px' }}>{theme} {mode}</b>
+          <MapView points={pts} height={330} />
+        </div>
+      )))}
+    </div>
   )
 }

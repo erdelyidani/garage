@@ -131,3 +131,14 @@ export function CarPicker({ compact }) {
   )
 }
 
+
+// The Garage mark: the letter G drawn as a wheel seen from the side (tyre, rim, hub), the bar of the G as a spoke.
+// It sits on a tile in the accent colour of the active design. To change the logo, replace the shapes here
+// and the files public/favicon.svg and public/icon-*.png.
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><path className="mark" fill="none" strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" d="M37.33 12.82A17.4 17.4 0 1 0 41.4 24H27"/><path className="mark" fill="none" strokeWidth="2.1" strokeLinecap="round" d="M30.28 15.96A10.2 10.2 0 1 0 30.28 32.04"/><circle className="hub" cx="24" cy="24" r="3.9"/></svg>
+    </span>
+  )
+}

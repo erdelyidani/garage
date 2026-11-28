@@ -5,7 +5,7 @@ import { isoDay, parseDay, reminders, newId } from './data.js'
 import { blobOf } from './files.js'
 import { insights, tyreKm, trueCost, yearReview, nextDate, parseCsv } from './extras.js'
 import { deliver } from './export.js'
-import { useApp, Icon } from './ui.jsx'
+import { useApp, Icon, BrandMark } from './ui.jsx'
 import { FileStrip, Viewer } from './entries.jsx'
 import { CountUp } from './charts.jsx'
 
@@ -315,7 +315,7 @@ export function Welcome() {
   return (
     <div className="auth">
       <div className="auth-card">
-        <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>Garage</div>
+        <div className="brand"><BrandMark />Garage</div>
         <h1>{C.welcome}</h1>
         <p className="sub">{C.welcomeText}</p>
         <CarForm label={C.add} onSave={async (c) => { if (await addCar(c)) setToast(C.added) }} />

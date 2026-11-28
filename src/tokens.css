@@ -70,12 +70,3 @@
 [data-mode="light"] { --e-card: inset 0 1px 0 rgb(255 255 255 / .7), 0 1px 2px rgb(20 20 30 / .04), 0 18px 36px -22px rgb(20 20 30 / .22); }
 [data-mode="dark"] { --e-card: inset 0 1px 0 rgb(255 255 255 / .06), 0 18px 36px -22px rgb(0 0 0 / .8); }
 
-/* Street map tiles are recoloured to sit inside each design instead of bringing their own palette. */
-[data-theme="graphite"][data-mode="light"] { --map-filter: grayscale(1) contrast(.9) brightness(1.06); }
-[data-theme="electric"][data-mode="light"] { --map-filter: grayscale(1) sepia(.35) hue-rotate(170deg) saturate(1.3) contrast(.9) brightness(1.05); }
-[data-theme="forest"][data-mode="light"] { --map-filter: grayscale(1) sepia(.35) hue-rotate(55deg) saturate(.9) contrast(.9) brightness(1.05); }
-[data-theme="retro"][data-mode="light"] { --map-filter: grayscale(1) sepia(.5) contrast(.92) brightness(1.03); }
-[data-theme="graphite"][data-mode="dark"] { --map-filter: grayscale(1) invert(1) contrast(.82) brightness(.95); }
-[data-theme="electric"][data-mode="dark"] { --map-filter: grayscale(1) invert(1) sepia(.5) hue-rotate(180deg) saturate(1.6) contrast(.82) brightness(.9); }
-[data-theme="forest"][data-mode="dark"] { --map-filter: grayscale(1) invert(1) sepia(.45) hue-rotate(75deg) saturate(1.1) contrast(.82) brightness(.9); }
-[data-theme="retro"][data-mode="dark"] { --map-filter: grayscale(1) invert(1) sepia(.55) saturate(1.1) contrast(.82) brightness(.9); }

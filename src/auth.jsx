@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { STR } from './i18n.js'
 import { sb, makeApi, HOME_URL, isOffline, readCache } from './cloud.js'
 import { setDownloader } from './files.js'
-import { Icon } from './ui.jsx'
+import { Icon, BrandMark } from './ui.jsx'
 import App from './App.jsx'
 
 const UI_KEY = 'garage.ui'
@@ -86,7 +86,7 @@ export default function AuthGate() {
     if (data) return <App key={uid} cloud={data} />
     return (
       <div className="auth"><div className="auth-card auth-wait">
-        <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+        <BrandMark />
         <p>{loadErr ? A.loadFailed : A.loading}</p>
         {loadErr && <div className="loc-actions"><button className="btn btn-primary" onClick={load}>{A.retry}</button><button className="btn" onClick={() => sb.auth.signOut()}>{A.signOut}</button></div>}
       </div></div>
@@ -100,7 +100,7 @@ export default function AuthGate() {
   return (
     <div className="auth">
       <form className="auth-card" onSubmit={submit} noValidate>
-        <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>Garage</div>
+        <div className="brand"><BrandMark />Garage</div>
         <p className="sub">{A.tagline}</p>
         <h1>{title}</h1>
         {sent ? (

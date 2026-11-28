@@ -646,7 +646,8 @@ body { background: var(--bg); position: relative; z-index: 0; }
 .map .geo-bubble:hover { fill-opacity: .8; }
 .geo-pin i { display: block; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--accent); border: 3px solid var(--surface); box-shadow: var(--e2); animation: pin-drop .45s var(--spring); }
 @keyframes pin-drop { from { transform: translateY(-18px) rotate(-45deg); opacity: 0; } }
-.map .leaflet-tile-pane { filter: var(--map-filter); }
+.map .leaflet-gl-layer, .map .maplibregl-map { background: var(--surface-2); }
+.map .maplibregl-ctrl-attrib { display: none; }
 .map .leaflet-popup-content-wrapper { background: var(--surface); color: var(--ink); border-radius: var(--r-m); box-shadow: var(--e2); }
 .map .leaflet-popup-tip { background: var(--surface); }
 .map .leaflet-popup-content { margin: 10px 14px; display: grid; gap: 2px; font: 600 var(--t-body)/1.35 var(--font); }
@@ -783,3 +784,12 @@ ol { margin: 0; padding: 0; list-style: none; }
 .place-results button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); min-height: 56px; text-align: left; transition: background var(--m-fast); }
 .place-results button:hover { background: var(--surface-2); }
 .place-results .row-ico { width: 30px; height: 30px; }
+
+/* ---------- logo ---------- */
+.brand-mark { display: grid; place-items: center; padding: 0; gap: 0; width: 32px; height: 32px; border-radius: 9px; background: var(--accent); box-shadow: inset 0 1px 0 rgb(255 255 255 / .25); }
+.brand-mark svg { width: 72%; height: 72%; display: block; }
+.brand-mark .mark { stroke: var(--on-accent); }
+.brand-mark .hub { fill: var(--on-accent); }
+.auth-card .brand-mark { width: 40px; height: 40px; border-radius: 11px; }
+.auth-wait .brand-mark { width: 56px; height: 56px; border-radius: 15px; }
+@media (min-width: 700px) and (max-width: 1099.98px) { .side .brand-mark { width: 40px; height: 40px; border-radius: 11px; padding: 0; } }

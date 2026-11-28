@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { STR, makeFmt } from './i18n.js'
 import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween, newId } from './data.js'
 import { writeCache } from './cloud.js'
-import { Ctx, useApp, Icon, CarArt, CarPicker, EntryRow, StatusTag, remText } from './ui.jsx'
+import { Ctx, useApp, Icon, BrandMark, CarArt, CarPicker, EntryRow, StatusTag, remText } from './ui.jsx'
 import { Gauge, CountUp, Odometer, Dial } from './charts.jsx'
 import { Stats, Log, Reminders, Settings } from './screens.jsx'
 import { EntrySheet, EntryDetail } from './entries.jsx'
@@ -205,7 +205,7 @@ export default function App({ cloud }) {
     <Ctx.Provider value={ctx}>
       <div className="app">
         <aside className="side">
-          <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span className="side-text">{t.appName}</span></div>
+          <div className="brand"><BrandMark /><span className="side-text">{t.appName}</span></div>
           <CarPicker />
           <nav aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
             <span className="lens" aria-hidden="true" />

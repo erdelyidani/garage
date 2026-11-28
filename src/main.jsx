@@ -7,7 +7,9 @@ import { HOSTED } from './cloud.js'
 
 // The hosted app asks you to sign in and keeps your data in your account.
 // Anywhere else (the review preview) it runs on demo data kept in the browser.
-createRoot(document.getElementById('root')).render(HOSTED ? <AuthGate /> : <App />)
+const root = createRoot(document.getElementById('root'))
+if (location.search.includes('maptest')) import('./geo.jsx').then(({ MapTest }) => root.render(<MapTest />))
+else root.render(HOSTED ? <AuthGate /> : <App />)
 
 // Offline support on the hosted app. The review preview does not allow service workers.
 if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname.endsWith('github.io')) {
