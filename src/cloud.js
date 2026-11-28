@@ -2,6 +2,7 @@
 // The address and the publishable key below are public by design: the database itself only lets a
 // signed-in account reach its own rows and files.
 import { createClient } from '@supabase/supabase-js'
+import * as local from './files.js'
 
 const URL = 'https://lxnhhkweucwmgbvulifs.supabase.co'
 const KEY = 'sb_publishable_gY797r3I8NLMTXJscJ__fA_r0IsOcBX'
@@ -27,9 +28,14 @@ const fromRow = (r) => ({
 const carFrom = (r) => ({ id: r.id, name: r.name, make: r.make || '', year: r.year, plate: r.plate || '', fuelType: r.fuel_type, tank: +r.tank, startOdo: r.start_odo, photoPath: r.photo_path, entries: [] })
 const carTo = (c) => ({ name: c.name, make: c.make || '', year: c.year || null, plate: c.plate || '', fuel_type: c.fuelType || 'petrol', tank: c.tank || 50, start_odo: c.startOdo || 0 })
 
+export const isOffline = (e) => !navigator.onLine || /fetch|network|load failed/i.test(`${e?.message || ''}`)
+const cacheKey = (uid) => `garage.cache.${uid}`
+export const readCache = (uid) => { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || 'null') } catch { return null } }
+export const writeCache = (uid, data) => { try { localStorage.setItem(cacheKey(uid), JSON.stringify(data)) } catch { /* cache is optional */ } }
+
 export function makeApi(user) {
   const uid = user.id
-  return {
+  const raw = {
     user,
     async loadAll() {
       const [cars, entries, files, profile] = await Promise.all([
@@ -46,20 +52,20 @@ export function makeApi(user) {
       }
     },
     saveSettings: (settings) => ok(sb.from('profiles').upsert({ id: uid, settings, updated_at: new Date().toISOString() })),
-    addCar: async (c) => carFrom(await ok(sb.from('cars').insert(carTo(c)).select().single())),
+    addCar: (c) => ok(sb.from('cars').upsert({ id: c.id, ...carTo(c) })),
     updateCar: (id, c) => ok(sb.from('cars').update(carTo(c)).eq('id', id)),
     async deleteCar(id, files) {
       const paths = files.map((f) => f.path).filter(Boolean)
       if (paths.length) await ok(sb.storage.from('files').remove(paths))
       await ok(sb.from('cars').delete().eq('id', id))
     },
-    insertEntries: (carId, list) => ok(sb.from('entries').insert(list.map((e) => ({ id: e.id, car_id: carId, ...toRow(e) })))),
+    insertEntries: (carId, list) => ok(sb.from('entries').upsert(list.map((e) => ({ id: e.id, car_id: carId, ...toRow(e) })))),
     updateEntry: (e) => ok(sb.from('entries').update(toRow(e)).eq('id', e.id)),
     deleteEntry: (id) => ok(sb.from('entries').delete().eq('id', id)),
     async uploadFile(rec, carId) {
       const path = `${uid}/${rec.id}`
       await ok(sb.storage.from('files').upload(path, rec.blob, { contentType: rec.kind === 'pdf' ? 'application/pdf' : 'image/jpeg', upsert: true }))
-      await ok(sb.from('files').insert({ id: rec.id, car_id: carId, ref: rec.entryId, name: rec.name, kind: rec.kind, pages: rec.pages ?? null, size: rec.size ?? null, path, thumb: rec.thumb ?? null }))
+      await ok(sb.from('files').upsert({ id: rec.id, car_id: carId, ref: rec.entryId, name: rec.name, kind: rec.kind, pages: rec.pages ?? null, size: rec.size ?? null, path, thumb: rec.thumb ?? null }))
       return path
     },
     async deleteFiles(list) {
@@ -74,6 +80,61 @@ export function makeApi(user) {
       await ok(sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg', upsert: true }))
       await ok(sb.from('cars').update({ photo_path: path }).eq('id', carId))
     },
+    changePassword: (password) => ok(sb.auth.updateUser({ password })),
+    async deleteAccount(paths) {
+      for (let i = 0; i < paths.length; i += 100) await ok(sb.storage.from('files').remove(paths.slice(i, i + 100)))
+      await ok(sb.rpc('delete_my_account'))
+      try { localStorage.removeItem(cacheKey(uid)); localStorage.removeItem(qKey) } catch { /* nothing cached */ }
+      await sb.auth.signOut()
+    },
     signOut: () => sb.auth.signOut(),
+  }
+
+  // Outbox: a change made without a connection waits here and is sent, in order, once the connection is back.
+  const qKey = `garage.outbox.${uid}`
+  let queue = []
+  try { queue = JSON.parse(localStorage.getItem(qKey) || '[]') } catch { /* start empty */ }
+  const watchers = new Set()
+  const persist = () => { try { localStorage.setItem(qKey, JSON.stringify(queue)) } catch { /* kept in memory */ } watchers.forEach((fn) => fn(queue.length)) }
+  const exec = async (op) => {
+    if (op.t === 'uploadFile') {
+      const rec = op.rec.blob ? op.rec : { ...op.rec, blob: (await local.getOne(op.rec.id))?.blob }
+      if (!rec.blob) return
+      await raw.uploadFile(rec, op.carId)
+      await local.remove(rec.id)
+      return
+    }
+    return raw[op.t](...op.args)
+  }
+  const enqueue = async (op) => {
+    if (op.t === 'saveSettings') queue = queue.filter((o) => o.t !== 'saveSettings')
+    if (op.t === 'uploadFile') { await local.put(op.rec); op = { ...op, rec: { ...op.rec, blob: undefined } } }
+    queue.push(op); persist()
+  }
+  let flushing = false
+  const flush = async () => {
+    if (flushing || !queue.length) return
+    flushing = true
+    while (queue.length) {
+      try { await exec(queue[0]) } catch (e) { if (isOffline(e)) break }
+      queue.shift(); persist()
+    }
+    flushing = false
+  }
+  const send = async (op) => {
+    if (queue.length) { await enqueue(op); flush(); return 'queued' }
+    try { await exec(op); return 'done' } catch (e) { if (!isOffline(e)) throw e; await enqueue(op); return 'queued' }
+  }
+  addEventListener('online', flush)
+  setTimeout(flush, 1500)
+  const via = (t) => (...args) => send({ t, args })
+  return {
+    ...raw,
+    saveSettings: via('saveSettings'), addCar: via('addCar'), updateCar: via('updateCar'),
+    insertEntries: via('insertEntries'), updateEntry: via('updateEntry'), deleteEntry: via('deleteEntry'), deleteFiles: via('deleteFiles'),
+    uploadFile: (rec, carId) => send({ t: 'uploadFile', rec, carId }),
+    pending: () => queue.length,
+    onPending: (fn) => { watchers.add(fn); return () => watchers.delete(fn) },
+    flush,
   }
 }

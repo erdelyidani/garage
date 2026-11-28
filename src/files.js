@@ -15,6 +15,8 @@ import { newId } from './data.js'
 let downloader = null
 export const setDownloader = (fn) => { downloader = fn }
 export async function blobOf(a) {
+  // A file added while offline is still waiting on this device; otherwise it comes from the account.
+  if (!a.blob) a.blob = (await getOne(a.id).catch(() => null))?.blob
   if (!a.blob && a.path && downloader) a.blob = await downloader(a.path)
   return a.blob
 }
@@ -43,6 +45,7 @@ async function tx(mode, fn) {
     t.onabort = () => rej(t.error)
   })
 }
+export async function getOne(id) { try { return await tx('readonly', (s) => s.get(id)) } catch { return mem.get(id) } }
 export async function listAll() { try { return await tx('readonly', (s) => s.getAll()) } catch { return [...mem.values()] } }
 export async function put(a) { mem.set(a.id, a); try { await tx('readwrite', (s) => s.put(a)) } catch { /* kept in memory for this visit */ } }
 export async function remove(id) { mem.delete(id); try { await tx('readwrite', (s) => s.delete(id)) } catch { /* nothing stored */ } }

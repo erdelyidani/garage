@@ -112,6 +112,14 @@ create policy "own files" on public.files for all to authenticated
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.cars, public.entries, public.files to authenticated;
 
+-- 6c. "Delete my account": removes the signed-in account; its cars, entries and file records go with it.
+create or replace function public.delete_my_account()
+returns void language sql security definer set search_path = public as $$
+  delete from auth.users where id = auth.uid();
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
 -- 7. Private storage for photos and PDFs. Each account can only reach the folder named after its own id.
 insert into storage.buckets (id, name, public) values ('files', 'files', false)
   on conflict (id) do nothing;

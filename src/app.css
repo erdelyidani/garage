@@ -755,3 +755,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .car-form .fields { margin: 0; }
 .car-form .btn { justify-self: start; }
 .auth-card .car-form .btn { justify-self: stretch; }
+
+/* ---------- offline indicator, account tools ---------- */
+.pending { position: fixed; z-index: 30; top: calc(var(--s2) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); font-size: var(--t-foot); font-weight: 600; white-space: nowrap; box-shadow: var(--e2); animation: toast-in .4s var(--spring) both; }
+.pw-form { display: grid; gap: var(--s2); max-width: 340px; margin: var(--s3) 0; }
+.pw-form .btn { justify-self: start; margin: 0; }
+.settings .confirm .btn { margin-top: 0; }

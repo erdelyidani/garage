@@ -1,7 +1,7 @@
 // Sign in, create account, password reset. Shown by the hosted app before the garage opens.
 import { useEffect, useState } from 'react'
 import { STR } from './i18n.js'
-import { sb, makeApi, HOME_URL } from './cloud.js'
+import { sb, makeApi, HOME_URL, isOffline, readCache } from './cloud.js'
 import { setDownloader } from './files.js'
 import { Icon } from './ui.jsx'
 import App from './App.jsx'
@@ -53,7 +53,11 @@ export default function AuthGate() {
     const api = makeApi(session.user)
     setDownloader(api.download)
     setLoadErr(false)
-    api.loadAll().then((all) => setData({ api, ...all })).catch(() => setLoadErr(true))
+    api.loadAll().then((all) => setData({ api, ...all })).catch((e) => {
+      // No connection: open the copy kept on this device. Changes are sent when the connection returns.
+      const cached = isOffline(e) && readCache(uid)
+      if (cached) setData({ api, ...cached, offlineStart: true }); else setLoadErr(true)
+    })
   }
   useEffect(load, [uid])
 

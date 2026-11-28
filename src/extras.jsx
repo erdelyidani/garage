@@ -211,7 +211,7 @@ export function YearSheet({ onClose }) {
 
 // Backup, restore and CSV import, shown in Settings.
 export function DataTools() {
-  const { t, st, set, car, atts, addEntries, replaceAll, setToast, signedIn } = useApp()
+  const { t, st, set, car, atts, addEntries, replaceAll, setToast, signedIn, importBackup } = useApp()
   const M = t.more
   const zipIn = useRef(null), csvIn = useRef(null)
   const [pending, setPending] = useState(null)
@@ -235,7 +235,8 @@ export function DataTools() {
         const entry = zip.file(`files/${meta.id}`)
         if (entry) files.push({ ...meta, blob: new Blob([await entry.async('arraybuffer')], { type: meta.kind === 'pdf' ? 'application/pdf' : 'image/jpeg' }) })
       }
-      setPending({ kind: 'restore', state: data.state, files, text: M.restoreAsk(Object.values(data.state.added || {}).flat().length, files.length) })
+      const n = Object.values(data.state.added || {}).flat().length
+      setPending({ kind: 'restore', state: data.state, files, text: signedIn ? t.auth.restoreAsk(n, files.length, `${car.make} ${car.name}`) : M.restoreAsk(n, files.length) })
     } catch { setToast(M.badBackup) }
   }
   const pickCsv = async (e) => {
@@ -246,7 +247,8 @@ export function DataTools() {
     setPending({ kind: 'import', rows, text: M.importAsk(rows.length, `${car.make} ${car.name}`) })
   }
   const go = () => {
-    if (pending.kind === 'restore') { replaceAll(pending.state, pending.files); setToast(M.restored) }
+    if (pending.kind === 'restore' && signedIn) setToast(t.auth.restoredN(importBackup(pending.state, pending.files)))
+    else if (pending.kind === 'restore') { replaceAll(pending.state, pending.files); setToast(M.restored) }
     else { addEntries(pending.rows); setToast(M.imported(pending.rows.length)) }
     setPending(null)
   }
@@ -254,7 +256,7 @@ export function DataTools() {
     <>
       <div className="loc-actions">
         <button className="btn" onClick={backup}><Icon name="download" size={20} />{M.backup}</button>
-        {!signedIn && <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>}
+        <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>
         <button className="btn" onClick={() => csvIn.current.click()}>{M.importCsv}</button>
       </div>
       <input ref={zipIn} type="file" accept=".zip,application/zip" hidden onChange={pickZip} />
@@ -263,7 +265,7 @@ export function DataTools() {
         <div className="confirm" role="alertdialog" aria-live="assertive">
           <p>{pending.text}</p>
           <div className="loc-actions">
-            <button className="btn btn-small btn-primary" onClick={go}>{pending.kind === 'restore' ? M.restoreGo : M.importGo}</button>
+            <button className="btn btn-small btn-primary" onClick={go}>{pending.kind === 'restore' ? (signedIn ? t.auth.restoreGo : M.restoreGo) : M.importGo}</button>
             <button className="btn btn-small btn-quiet" onClick={() => setPending(null)}>{M.cancel}</button>
           </div>
         </div>
@@ -346,5 +348,42 @@ export function CarAdmin({ onClose }) {
         </div>
       )}
     </section>
+  )
+}
+
+export function AccountTools() {
+  const { t, email, signOut, changePassword, deleteAccount, setToast } = useApp()
+  const A = t.auth
+  const [pw, setPw] = useState('')
+  const [ask, setAsk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const save = async (e) => {
+    e.preventDefault()
+    if (pw.length < 8) return setToast(A.short)
+    try { await changePassword(pw); setPw(''); setToast(A.passwordChanged) } catch { setToast(A.generic) }
+  }
+  return (
+    <>
+      <p>{A.signedInAs(email)}</p>
+      <form className="pw-form" onSubmit={save}>
+        <label className="field"><span>{A.newPassword}</span>
+          <span className="input"><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></span>
+          <small className="sub">{A.passwordHint}</small></label>
+        <button type="submit" className="btn btn-small" disabled={!pw}>{A.changePassword}</button>
+      </form>
+      <div className="loc-actions">
+        <button className="btn" onClick={signOut}>{A.signOut}</button>
+        <button className="btn btn-danger" onClick={() => setAsk(!ask)}>{A.del}</button>
+      </div>
+      {ask && (
+        <div className="confirm" role="alertdialog">
+          <p>{A.delAsk}</p>
+          <div className="loc-actions">
+            <button className="btn btn-small btn-danger" disabled={busy} onClick={async () => { setBusy(true); if (!(await deleteAccount())) { setToast(A.delFailed); setBusy(false) } }}>{busy ? A.working : A.delGo}</button>
+            <button className="btn btn-small btn-quiet" onClick={() => setAsk(false)}>{t.more.cancel}</button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

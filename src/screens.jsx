@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { aggregate, rangeMonths, forecast, reminders, places, monthKey, CATS } from './data.js'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
-import { DataTools } from './extras.jsx'
+import { DataTools, AccountTools } from './extras.jsx'
 import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText } from './ui.jsx'
 import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, CountUp, niceScale } from './charts.jsx'
 
@@ -344,7 +344,7 @@ export function Settings() {
         <div className="loc-actions"><button className="btn" onClick={openExport}><Icon name="download" size={20} />{t.exp.title}</button>{!signedIn && <button className="btn" onClick={() => { resetMine(); setToast(S.resetDone) }}>{S.reset}</button>}</div>
         <DataTools />
         <h3>{S.account}</h3>
-        {signedIn ? (<><p>{t.auth.signedInAs(email)}</p><button className="btn" onClick={signOut}>{t.auth.signOut}</button></>) : <p>{S.accountNote}</p>}
+        {signedIn ? <AccountTools /> : <p>{S.accountNote}</p>}
         <h3>{S.privacy}</h3>
         <p>{signedIn ? S.privacyCloud : S.privacyNote}</p>
       </section>

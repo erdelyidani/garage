@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { STR, makeFmt } from './i18n.js'
-import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween } from './data.js'
+import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween, newId } from './data.js'
+import { writeCache } from './cloud.js'
 import { Ctx, useApp, Icon, CarArt, CarPicker, EntryRow, StatusTag, remText } from './ui.jsx'
 import { Gauge, CountUp, Odometer, Dial } from './charts.jsx'
 import { Stats, Log, Reminders, Settings } from './screens.jsx'
@@ -43,7 +44,9 @@ export default function App({ cloud }) {
       localStorage.setItem('garage.ui', JSON.stringify({ theme: st.theme, mode: st.mode, lang: st.lang }))
     } catch { /* storage unavailable: keep working in memory */ }
   }, [st])
-  const guard = (p) => p?.catch?.(() => setToast(STR[st.lang].auth.saveFailed))
+  const guard = (p) => p?.then?.((r) => { if (r === 'queued') setToast(STR[st.lang].auth.queued) }).catch(() => setToast(STR[st.lang].auth.saveFailed))
+  const [pending, setPending] = useState(() => api?.pending() || 0)
+  useEffect(() => api?.onPending(setPending), [])
   const firstSync = useRef(true)
   useEffect(() => {
     if (!api) return
@@ -148,9 +151,40 @@ export default function App({ cloud }) {
   }
   const setPhoto = (dataUrl) => { set({ photos: { ...st.photos, [car.id]: dataUrl } }); if (api) guard(api.setCarPhoto(car.id, dataUrl)) }
   const addCar = async (fields) => {
-    try { const c = await api.addCar(fields); setMyCars((list) => [...list, c]); set({ carId: c.id }); return true }
-    catch { setToast(STR[st.lang].auth.saveFailed); return false }
+    const c = { ...fields, id: newId(), entries: [] }
+    setMyCars((list) => [...list, c]); set({ carId: c.id })
+    guard(api.addCar(c))
+    return true
   }
+  // Restoring a backup into an account adds its entries and files to the selected car; nothing is replaced.
+  const importBackup = (state, files) => {
+    const have = new Set(Object.values(st.added).flat().map((e) => e.id))
+    const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(v)
+    const map = new Map()
+    const rows = Object.values(state.added || {}).flat().filter((e) => !have.has(e.id)).map((e) => {
+      const id = isUuid(e.id) ? e.id : newId()
+      map.set(e.id, id)
+      return { ...e, id, loc: e.loc || state.locs?.[e.id] || undefined, tag: e.tag || state.tags?.[e.id] || undefined }
+    })
+    if (rows.length) addEntries(rows)
+    const byEntry = {}
+    for (const f of files) { if (map.has(f.entryId)) (byEntry[map.get(f.entryId)] ||= []).push({ ...f, id: newId() }) }
+    Object.entries(byEntry).forEach(([id, list]) => addFiles(id, list))
+    return rows.length
+  }
+  const deleteAccount = async () => {
+    const paths = [...atts.map((a) => a.path).filter(Boolean), ...cars.map((c) => c.photoPath).filter(Boolean), ...Object.keys(st.photos).map((id) => `${api.user.id}/car-${id}`)]
+    try { await api.deleteAccount([...new Set(paths)]); return true } catch { return false }
+  }
+  const cacheTimer = useRef(null)
+  useEffect(() => {
+    if (!api) return
+    clearTimeout(cacheTimer.current)
+    cacheTimer.current = setTimeout(() => writeCache(api.user.id, {
+      cars: myCars, added: st.added, files: atts.map(({ blob, ...m }) => m),
+      settings: { theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info },
+    }), 600)
+  }, [myCars, st, atts])
   const updateCar = (fields) => { setMyCars((list) => list.map((c) => (c.id === car.id ? { ...c, ...fields } : c))); guard(api.updateCar(car.id, { ...car, ...fields })) }
   const deleteCar = () => {
     const id = car.id
@@ -161,7 +195,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), signedIn: !!api, email: api?.user?.email, signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -199,6 +233,7 @@ export default function App({ cloud }) {
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
         {exporting && <ExportSheet onClose={() => setExporting(false)} />}
         {detail && <EntryDetail entry={detail} onClose={() => setDetailId(null)} />}
+        {pending > 0 && <div className="pending" role="status"><Icon name="clock" size={16} />{t.auth.waiting(pending)}</div>}
         <div className="toast-wrap" aria-live="polite">{toast && <div className="toast"><Icon name="check" size={18} />{toast}</div>}</div>
       </div>
     </Ctx.Provider>
