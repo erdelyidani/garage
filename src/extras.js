@@ -17,7 +17,7 @@ export function insights(car, entries, now, st) {
   const out = { warn: null, range: null, budget: null, due: [] }
   if (measured.length >= 6 && a.avgCons) {
     const l3 = measured.slice(-3).reduce((x, f) => x + f.cons, 0) / 3
-    if (l3 > a.avgCons * 1.08) out.warn = { pct: Math.round((l3 / a.avgCons - 1) * 100), last: l3, usual: a.avgCons }
+    if (l3 > a.avgCons * 1.08) out.warn = { pct: Math.round((l3 / a.avgCons - 1) * 100), last: l3, usual: a.avgCons, ids: measured.slice(-3).map((f) => f.id) }
   }
   const last = fs[fs.length - 1]
   if (last?.full && a.avgCons) {

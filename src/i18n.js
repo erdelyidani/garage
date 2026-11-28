@@ -313,6 +313,16 @@ export const STR = {
       vignette: 'Motorway vignette', parking: 'Parking', wash: 'Car wash', misc: 'Other cost',
     },
     log: { title: 'Log', all: 'All', empty: 'Nothing logged in this category yet.', partial: 'partial', added: 'added on this device' },
+    why: {
+      ask: 'Why?', showEntry: 'Show that entry', addDoc: 'Add the policy with its expiry date', showDoc: 'Open the document', openTyres: 'Open tyres', showPlan: 'Show in the plan',
+      showTanks: 'Show these three fill-ups', showMonth: 'Show this month in the chart',
+      payment: (d, due) => `This date is worked out from your log. The last payment of this kind is dated ${d}, so the next one is expected a year later, on ${due}. Log the newer payment, or add the policy as a document with its expiry date, and this reminder is replaced.`,
+      vignette: (d, due) => `Worked out from the annual vignette you logged on ${d}. It is valid until ${due}.`,
+      doc: (n) => `This is the expiry date you gave the document "${n}".`,
+      tyres: 'A seasonal reminder: winter tyres from 1 November, summer tyres from 15 April, counted from your last swap.',
+      car: 'This is the inspection date saved with the car.',
+      plan: (d, km, every, odo) => `Last done on ${d}${km ? ` at ${km} km` : ''}. Your interval is ${every}. The odometer is at ${odo} km now.`,
+    },
     rem: {
       'tyres-winter': 'Change to winter tyres', 'tyres-summer': 'Change to summer tyres',
       toCal: 'Add to calendar', calNote: 'Add to calendar saves the due dates as calendar events with alerts two weeks and one day before.',
@@ -668,6 +678,16 @@ export const STR = {
       vignette: 'Autópálya-matrica', parking: 'Parkolás', wash: 'Autómosás', misc: 'Egyéb költség',
     },
     log: { title: 'Napló', all: 'Mind', empty: 'Ebben a kategóriában még nincs bejegyzés.', partial: 'résztankolás', added: 'ezen az eszközön rögzítve' },
+    why: {
+      ask: 'Miért?', showEntry: 'Mutasd a bejegyzést', addDoc: 'Kötvény hozzáadása lejárattal', showDoc: 'Dokumentum megnyitása', openTyres: 'Gumik megnyitása', showPlan: 'Mutasd a tervben',
+      showTanks: 'Mutasd ezt a három tankolást', showMonth: 'Mutasd ezt a hónapot a diagramon',
+      payment: (d, due) => `Ezt a dátumot a naplódból számolja. Az utolsó ilyen befizetés ${d} keltű, ezért a következőt egy évvel később, ${due} napjára várja. Ha rögzíted az újabb befizetést, vagy dokumentumként felveszed a kötvényt a lejáratával, ez az emlékeztető lecserélődik.`,
+      vignette: (d, due) => `A ${d} napján rögzített éves matricából számolja. Érvényes eddig: ${due}.`,
+      doc: (n) => `Ez a(z) „${n}” dokumentumnál megadott lejárati dátum.`,
+      tyres: 'Szezonális emlékeztető: téli gumi november 1-től, nyári április 15-től, az utolsó cserédtől számítva.',
+      car: 'Ez az autónál elmentett műszaki vizsga dátuma.',
+      plan: (d, km, every, odo) => `Utoljára ${d} napján volt${km ? `, ${km} km-nél` : ''}. A beállított intervallum: ${every}. A kilométeróra most ${odo} km.`,
+    },
     rem: {
       'tyres-winter': 'Csere téli gumira', 'tyres-summer': 'Csere nyári gumira',
       toCal: 'Naptárba', calNote: 'A Naptárba gomb a határidőket naptáreseményként menti, két héttel és egy nappal előtte figyelmeztetéssel.',

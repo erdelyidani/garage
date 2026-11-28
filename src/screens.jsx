@@ -13,11 +13,11 @@ import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText, remTi
 import { PlanPanel, DocsPanel, keepOrSell } from './more.jsx'
 import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, niceScale } from './charts.jsx'
 
-function ChartCard({ title, figure, unit, note, wide, full, children, legend }) {
+function ChartCard({ title, figure, unit, note, wide, full, children, legend, f }) {
   // Charts draw themselves when they scroll into view, not all at once when the page opens.
   const [ref, seen] = useSeen()
   return (
-    <section ref={ref} className={`card chart-card${wide ? ' wide' : ''}${full ? ' full' : ''}${seen ? ' seen' : ' unseen'}`}>
+    <section ref={ref} data-f={f} className={`card chart-card${wide ? ' wide' : ''}${full ? ' full' : ''}${seen ? ' seen' : ' unseen'}`}>
       <header>
         <h2>{title}</h2>
         {figure != null && <p className="fig-num">{figure}{unit && <small>{unit}</small>}</p>}
@@ -41,7 +41,7 @@ const TipRows = ({ title, rows }) => (
 )
 
 export function Stats() {
-  const { t, fmt, entries, now, car, cars, st, entriesOf, openYear, openCar } = useApp()
+  const { t, fmt, entries, now, car, cars, st, entriesOf, openYear, openCar, focus } = useApp()
   const [range, setRange] = useState('12m')
   const [cats, setCats] = useState(CATS)
   const [hover, setHover] = useState(null)
@@ -64,6 +64,8 @@ export function Stats() {
     const na = Math.max(0, Math.min(all.length - n, a + step))
     if (na !== a) setWin([na, na + n - 1])
   }
+  // Arriving from the budget notice: the last twelve months with this month picked.
+  useEffect(() => { if (focus?.month) { const m = rangeMonths('12m', entries, now); setWin(null); setRange('12m'); setCats(CATS); setPicked(m[m.length - 1]) } }, [focus])
   const canIn = months.length > 3, canOut = months.length < all.length
   const scrolled = useScrolled(220, 60)
   const [unfold, setUnfold] = useState(false)
@@ -177,7 +179,7 @@ export function Stats() {
           </div>
 
           <div className="grid">
-            <ChartCard wide title={S.spendTitle} figure={fmt.money(total / months.length)} unit={S.perMonth}
+            <ChartCard wide f="spend" title={S.spendTitle} figure={fmt.money(total / months.length)} unit={S.perMonth}
               note={topMonth && rowTotal(topMonth) > 0 ? S.spendNote(fmt.monthLong(topMonth.key), fmt.money(rowTotal(topMonth))) : null}
               legend={<Legend items={cats.map((c) => ({ label: t.cat[c], color: `var(--c-${c})`, value: fmt.money(agg.totals[c]) }))} />}>
               <Plot {...link(months)} height={220} scale={spendScale} yFmt={fmt.compact} label={S.spendTitle}
@@ -362,13 +364,21 @@ export function Stats() {
 }
 
 export function Log() {
-  const { t, fmt, entries, openExport, openNew } = useApp()
+  const { t, fmt, entries, openExport, openNew, focus } = useApp()
   const [cat, setCat] = useState('all')
   const [view, setView] = useState('list')
   // A long log is drawn a few months at a time; more are added as the end of the list comes near.
   const [shown, setShown] = useState(8)
   const more = useRef(null)
   useEffect(() => { setShown(8) }, [cat])
+  // Arriving to look at particular entries: the plain list of everything, drawn far enough back to hold them.
+  useEffect(() => {
+    const ids = (focus?.keys || []).filter((k) => k.startsWith('e-')).map((k) => k.slice(2))
+    if (!ids.length) return
+    const first = entries.find((e) => ids.includes(e.id))
+    setCat('all'); setView('list')
+    if (first) setShown((n) => Math.max(n, new Set(entries.filter((e) => e.date >= first.date).map((e) => monthKey(e.date))).size + 1))
+  }, [focus])
   useEffect(() => {
     const el = more.current
     if (!el || typeof IntersectionObserver === 'undefined') return
@@ -429,8 +439,38 @@ export function Log() {
   )
 }
 
+// Where a reminder's date comes from, in words, with a way to the source.
+function RemWhy({ r, odo }) {
+  const { t, fmt, openEntry, openCar, show } = useApp()
+  const W = t.why, w = r.why
+  let text = '', acts = []
+  if (w?.kind === 'entry') {
+    text = (r.id === 'vignette' ? W.vignette : W.payment)(fmt.date(w.entry.date), fmt.date(r.due))
+    acts = [[W.showEntry, () => openEntry(w.entry)], ...(r.id === 'insurance' ? [[W.addDoc, () => openCar('papers')]] : [])]
+  } else if (w?.kind === 'doc') {
+    text = W.doc(w.doc.name)
+    acts = [[W.showDoc, () => show({ car: 'papers', keys: [`doc-${w.doc.id}`] })]]
+  } else if (w?.kind === 'tyres') {
+    text = W.tyres; acts = [[W.openTyres, () => openCar('tyres')]]
+  } else if (w?.kind === 'car') {
+    text = W.car; acts = [[t.more.carDetails, () => openCar('car')]]
+  } else if (r.plan) {
+    const every = [r.km && `${fmt.int(r.km)} km`, r.months && t.plan.months(r.months)].filter(Boolean).join(` ${t.rem.or} `)
+    text = W.plan(fmt.date(r.last.date), r.last.odo ? fmt.int(r.last.odo) : null, every, fmt.int(odo))
+    acts = [...(r.last.entry ? [[W.showEntry, () => openEntry(r.last.entry)]] : []), [W.showPlan, () => show({ keys: [`row-${r.id}`] })]]
+  }
+  return (
+    <div className="rem-why">
+      <p>{text}</p>
+      <div className="notice-actions">{acts.map(([label, fn]) => <button key={label} className="btn btn-small" onClick={fn}>{label}</button>)}</div>
+    </div>
+  )
+}
+
 export function Reminders() {
-  const { t, fmt, car, entries, now, st, setToast } = useApp()
+  const { t, fmt, car, entries, now, st, setToast, focus } = useApp()
+  const [open, setOpen] = useState(focus?.rem || null)
+  useEffect(() => { if (focus?.rem) setOpen(focus.rem) }, [focus])
   const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres, gearbox: st.info?.[car.id]?.gearbox }), [car, entries, now, st.info])
   const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
   return (
@@ -438,14 +478,15 @@ export function Reminders() {
       <header className="page-head"><div className="head-row"><h1>{t.rem.title}</h1><button className="btn btn-small" onClick={toCal}><Icon name="clock" size={18} />{t.rem.toCal}</button></div><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>
       <ul className="rem-list">
         {rem.list.map((r) => (
-          <li key={r.id} className="card rem">
+          <li key={r.id} data-f={`rem-${r.id}`} className={`card rem tap${open === r.id ? ' open' : ''}`} onClick={(e) => !e.target.closest('button, a') && setOpen(open === r.id ? null : r.id)}>
             <Gauge frac={r.frac} status={r.status} size={84}><b>{Math.round(Math.min(1, r.frac) * 100)}%</b></Gauge>
             <div>
               <h2>{remTitle(r, t)}</h2>
               <p>{remText(r, t, fmt)}</p>
               <p className="sub">{r.due ? t.rem.due(fmt.date(r.due)) : ''}{r.interval ? `. ${t.rem.every(fmt.int(r.interval[0]), r.interval[1])}` : ''}</p>
             </div>
-            <StatusTag status={r.status} />
+            <span className="rem-foot"><StatusTag status={r.status} /><button className="link" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{t.why.ask}<Icon name="chevron" size={14} /></button></span>
+            {open === r.id && <RemWhy r={r} odo={rem.odo} />}
           </li>
         ))}
       </ul>

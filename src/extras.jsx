@@ -27,7 +27,7 @@ const num = (s) => { const v = parseFloat(String(s).replace(/[\s ]/g, '').repla
 
 // Things that need a decision or a look: recurring costs that are due, a consumption jump, the budget.
 export function Attention() {
-  const { t, fmt, st, set, car, entries, now, addEntry, setToast } = useApp()
+  const { t, fmt, st, set, car, entries, now, addEntry, setToast, show } = useApp()
   const M = t.more
   const ins = useMemo(() => insights(car, entries, now, st), [car, entries, now, st.budget, st.recur])
   const advance = (r) => set({ recur: st.recur.map((x) => (x.id === r.id ? { ...x, next: nextDate(x.next, x.every) } : x)) })
@@ -54,14 +54,16 @@ export function Attention() {
   }
   if (ins.warn) items.push(
     <li key="warn" className="notice notice-warn"><span className="notice-ico"><Icon name="alert" size={18} /></span>
-      <div><b>{M.warnTitle}</b><p>{M.warnText(ins.warn.pct, fmt.n1(ins.warn.last), fmt.n1(ins.warn.usual))}</p></div></li>,
+      <div><b>{M.warnTitle}</b><p>{M.warnText(ins.warn.pct, fmt.n1(ins.warn.last), fmt.n1(ins.warn.usual))}</p>
+        <button className="link notice-go" onClick={() => show({ route: 'log', keys: [...ins.warn.ids].reverse().map((id) => `e-${id}`) })}>{t.why.showTanks}<Icon name="chevron" size={14} /></button></div></li>,
   )
   if (ins.budget) {
     const over = ins.budget.frac > 1
     items.push(
       <li key="budget" className={`notice${over ? ' notice-warn' : ''}`}><span className="notice-ico"><Icon name={over ? 'alert' : 'stats'} size={18} /></span>
         <div><b>{over ? M.budgetOver : M.budgetLeft(fmt.money(ins.budget.limit - ins.budget.spent))}</b><p>{M.budgetText(fmt.money(ins.budget.spent), fmt.money(ins.budget.limit))}</p>
-          <span className="meter" style={{ '--f': `${Math.min(100, ins.budget.frac * 100)}%` }} /></div></li>,
+          <span className="meter" style={{ '--f': `${Math.min(100, ins.budget.frac * 100)}%` }} />
+          <button className="link notice-go" onClick={() => show({ route: 'stats', month: true, keys: ['spend'] })}>{t.why.showMonth}<Icon name="chevron" size={14} /></button></div></li>,
     )
   }
   if (!items.length) return null
@@ -80,13 +82,13 @@ const Money = ({ label, value, onChange, hint }) => (
   </label>
 )
 
-export function CarSheet({ onClose }) {
+export function CarSheet({ onClose, tab: first = 'car' }) {
   const { t, fmt, st, set, car, entries, now, atts, addFiles, removeFile, setToast, signedIn } = useApp()
   const M = t.more
   const info = st.info?.[car.id] || {}
   const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
   const [view, setView] = useState(null)
-  const [tab, setTab] = useState('car')
+  const [tab, setTab] = useState(first)
   const gearSug = suggestedPlan(car, 'auto').items.gearoil
   const gear = info.plan?.gearoil
   useEscape(() => (view ? setView(null) : onClose()))

@@ -102,7 +102,7 @@ export function EntryRow({ e, thumbs, swipe, span }) {
     ? [e.litres > 0 && `${e.litresEst ? '≈ ' : ''}${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
     : [e.workshop, e.note, e.odo && `${fmt.int(e.odo)} km`].filter(Boolean).join(', ')
   return (
-    <li className={can ? 'swipe' : undefined}>
+    <li data-f={`e-${e.id}`} className={can ? 'swipe' : undefined}>
       {can && dx < 0 && (
         <span className="row-actions">
           <button onClick={() => { setDx(0); openEdit(e) }}><Icon name="edit" size={18} />{t.entry.edit}</button>

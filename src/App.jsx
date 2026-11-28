@@ -43,6 +43,8 @@ export default function App({ cloud }) {
   const [detailId, setDetailId] = useState(null)
   const [exporting, setExporting] = useState(false)
   const [carOpen, setCarOpen] = useState(false)
+  // Where a notice sends the person: a screen or the car sheet, and the things to mark there.
+  const [focus, setFocus] = useState(null)
   const [yearOpen, setYearOpen] = useState(false)
   const [odoOpen, setOdoOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -150,6 +152,27 @@ export default function App({ cloud }) {
     vt(() => { setRoute(r); scrollTo(0, 0) })
     try { location.hash = ROUTES[r] } catch { /* hash not writable */ }
   }
+  const show = (f) => {
+    setFocus({ ...f, n: Date.now() })
+    if (f.car) setCarOpen(f.car); else if (f.route) go(f.route)
+  }
+  useEffect(() => {
+    if (!focus?.keys?.length) return
+    let tries = 0, off = null
+    // The same thing can be on the page and in an open sheet; the one in the sheet is the one in view.
+    const find = () => focus.keys.map((k) => { const all = [...document.querySelectorAll(`[data-f="${CSS.escape(k)}"]`)]; return all.find((el) => el.closest('.scrim')) || all[0] }).filter(Boolean)
+    // The target screen may still be drawing, so look a few times before giving up.
+    const id = setInterval(() => {
+      const els = find()
+      if (!els.length && ++tries < 15) return
+      clearInterval(id)
+      if (!els.length) return
+      els[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      els.forEach((el) => el.setAttribute('data-flash', ''))
+      off = setTimeout(() => els.forEach((el) => el.removeAttribute('data-flash')), 3600)
+    }, 140)
+    return () => { clearInterval(id); clearTimeout(off); find().forEach((el) => el.removeAttribute('data-flash')) }
+  }, [focus])
   // Theme and brightness changes spread out as a circle from where the person tapped.
   const swap = (e, patch) => {
     const el = document.documentElement
@@ -265,7 +288,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e, from) => { origin.current = from || null; setDetailId(e.id) }, openTimeline: () => setTlOpen(true), openNew: () => setSheet(true), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openTrip: () => setTripOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e, from) => { origin.current = from || null; setDetailId(e.id) }, openTimeline: () => setTlOpen(true), openNew: () => setSheet(true), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: (tab) => setCarOpen(typeof tab === 'string' ? tab : true), show, focus, openYear: () => setYearOpen(true), openTrip: () => setTripOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -300,7 +323,7 @@ export default function App({ cloud }) {
         {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && !editing && !tripOpen && !tlOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
         {sheet && <EntrySheet onClose={() => setSheet(false)} />}
         {editing && <EntrySheet initial={editing} onClose={() => setEditing(null)} />}
-        {carOpen && <CarSheet onClose={() => setCarOpen(false)} />}
+        {carOpen && <CarSheet key={String(carOpen)} tab={carOpen === true ? 'car' : carOpen} onClose={() => setCarOpen(false)} />}
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
         {odoOpen && <OdoSheet onClose={() => setOdoOpen(false)} />}
         {tripOpen && <TripSheet onClose={() => setTripOpen(false)} />}
@@ -316,7 +339,8 @@ export default function App({ cloud }) {
 
 function Home() {
   const { openOdo } = useApp()
-  const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear, openTrip, openTimeline } = useApp()
+  const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear, openTrip, openTimeline, show } = useApp()
+  const toRem = (r) => show({ route: 'reminders', rem: r.id, keys: [`rem-${r.id}`] })
   const fileRef = useRef(null)
   const range = useRange()
   const photo = st.photos[car.id]
@@ -388,7 +412,7 @@ function Home() {
         <ul className="now-facts">
           <li><Icon name="arrow" size={16} /><span>{t.home.thisMonthKm(fmt.int(data.monthKm))}</span></li>
           {range != null && <li title={t.more.range(fmt.int(range))}><Icon name="fuel" size={16} /><span>{t.more.rangeShort(fmt.int(range))}</span></li>}
-          {next && <li className={`now-${next.status}`}><Icon name="clock" size={16} /><span><b>{remTitle(next, t)}</b> {remText(next, t, fmt)}</span></li>}
+          {next && <li className={`now-${next.status}`}><button className="fact-btn" onClick={() => toRem(next)}><Icon name="clock" size={16} /><span><b>{remTitle(next, t)}</b> {remText(next, t, fmt)}</span><Icon name="chevron" size={14} /></button></li>}
         </ul>
       </section>
       </div>
@@ -412,7 +436,7 @@ function Home() {
           </span>
           <span className="tile-go"><Icon name="arrow" size={18} /></span>
         </button>
-        <button className="tile" onClick={() => go('reminders')}>
+        <button className="tile" onClick={() => (next ? toRem(next) : go('reminders'))}>
           <span className="label">{t.home.nextDue}</span>
           <span className="fig-num">{next ? remTitle(next, t) : '–'}</span>
           <span className="sub">{next && remText(next, t, fmt)}</span>
@@ -424,7 +448,7 @@ function Home() {
         <h2>{t.home.dueSoon}</h2>
         <ul className="due-list">
           {data.rem.list.slice(0, 3).map((r) => (
-            <li key={r.id}>
+            <li key={r.id} className="tap" role="button" tabIndex={0} onClick={() => toRem(r)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toRem(r))}>
               <Gauge frac={r.frac} status={r.status} size={46} />
               <span className="row-main">
                 <span className="row-title">{remTitle(r, t)}</span>

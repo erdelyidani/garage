@@ -1201,3 +1201,25 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 .sheet-done .sub { display: inline-flex; align-items: center; gap: var(--s2); margin: 0; }
 @media (prefers-reduced-motion: reduce) { .doc-fresh { animation: none; } }
 .doc-head .row-sub { white-space: normal; overflow: visible; }
+
+/* Notices lead somewhere: tappable reminders, an explanation that opens in place, and a ring on the thing that was pointed at. */
+.tap { cursor: pointer; }
+.fact-btn { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.fact-btn:focus-visible, .due-list li.tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 999px; }
+.fact-btn > svg:last-child { color: var(--ink-3); transform: rotate(-90deg); }
+.notice-go svg { transform: rotate(-90deg); }
+.home .due-list li.tap { border-radius: var(--r-m); transition: background .2s; }
+@media (hover: hover) { .home .due-list li.tap:hover { background: var(--surface-2); } .rem.tap:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); } }
+.notice-go { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--s2); min-height: 32px; }
+.rem .rem-foot { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.rem .rem-foot .status { grid-column: auto; }
+.rem .rem-foot .link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
+.rem .rem-foot .link svg { transition: transform .25s var(--out); }
+.rem.open .rem-foot .link svg { transform: rotate(180deg); }
+.rem-why { grid-column: 1 / -1; padding-top: var(--s3); border-top: 1px solid var(--line); animation: rise-in .35s var(--out) both; }
+.rem-why p { color: var(--ink-2); font-size: var(--t-foot); line-height: 1.5; max-width: 70ch; }
+[data-flash] { animation: flash-ring 1.2s ease-in-out 3; border-radius: var(--r-m); position: relative; z-index: 1; }
+.card[data-flash], .notice[data-flash] { border-radius: var(--r-l); }
+@keyframes flash-ring { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px var(--accent), 0 0 28px 2px color-mix(in srgb, var(--accent) 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) { [data-flash] { animation: none; outline: 3px solid var(--accent); outline-offset: 2px; } }
+.rem-list { align-items: start; }

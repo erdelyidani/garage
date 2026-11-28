@@ -332,7 +332,15 @@ export function tyreSeason(tyres, now) {
   return null
 }
 
+// Which document names stand for which reminder.
+const DOC_KIND = {
+  insurance: /insur|biztos[ií]t|kgfb|casco|kötelező/i,
+  inspection: /műszaki|inspection|vizsga|\bmot\b/i,
+  vignette: /matrica|vignette|sticker/i,
+}
+
 export function reminders(car, entries, now, docs = [], extra = {}) {
+  docs = docs || []
   const odo = currentOdo(car, entries)
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
   const out = []
@@ -340,18 +348,21 @@ export function reminders(car, entries, now, docs = [], extra = {}) {
     const start = addMonths(due, -monthsBack)
     out.push({ id, due, daysLeft: days(due), frac: (now - start) / (due - start) })
   }
-  if (car.inspectionDue) { const [iy, im, id] = car.inspectionDue; span('inspection', new Date(iy, im, id), 24) }
+  // A document with an expiry date is the better source: it replaces the date guessed from the last payment in the log.
+  const covered = (id, due) => docs.some((d) => d.expiry && DOC_KIND[id].test(d.name) && parseDay(d.expiry) >= due)
+  const from = (id, due, monthsBack, why) => { if (!covered(id, due)) { span(id, due, monthsBack); out[out.length - 1].why = why } }
+  if (car.inspectionDue) { const [iy, im, id] = car.inspectionDue; from('inspection', new Date(iy, im, id), 24, { kind: 'car' }) }
   const ins = [...entries].reverse().find((e) => e.kind === 'insurance')
-  if (ins) span('insurance', addMonths(ins.date, 12), 12)
+  if (ins) from('insurance', addMonths(ins.date, 12), 12, { kind: 'entry', entry: ins })
   const vig = [...entries].reverse().find((e) => e.kind === 'vignette' && e.amount > 20000)
-  if (vig) span('vignette', new Date(vig.date.getFullYear() + 1, 0, 31), 13)
+  if (vig) from('vignette', new Date(vig.date.getFullYear() + 1, 0, 31), 13, { kind: 'entry', entry: vig })
   for (const d of docs) {
     if (!d.expiry) continue
     const due = parseDay(d.expiry)
-    out.push({ id: `doc-${d.id}`, title: d.name, due, daysLeft: days(due), frac: (now - addMonths(due, -12)) / (due - addMonths(due, -12)) })
+    out.push({ id: `doc-${d.id}`, title: d.name, due, daysLeft: days(due), frac: (now - addMonths(due, -12)) / (due - addMonths(due, -12)), why: { kind: 'doc', doc: d } })
   }
   const ts = tyreSeason(extra.tyres, now)
-  if (ts) { const start = addMonths(ts.due, -1); out.push({ id: `tyres-${ts.to}`, due: ts.due, daysLeft: days(ts.due), frac: (now - start) / (ts.due - start) }) }
+  if (ts) { const start = addMonths(ts.due, -1); out.push({ id: `tyres-${ts.to}`, due: ts.due, daysLeft: days(ts.due), frac: (now - start) / (ts.due - start), why: { kind: 'tyres' } }) }
   const planned = extra.plan === false ? [] : servicePlan(car, entries, now, extra.plan || {}, extra.gearbox).filter((p) => p.status !== 'unknown' && !p.off && (p.due || p.kmLeft != null))
   for (const r of out) {
     r.frac = Math.min(1.05, Math.max(0, r.frac))

@@ -94,7 +94,7 @@ export function PlanPanel() {
       )}
       <ul className="plan-list">
         {items.map((i) => (
-          <li key={i.id} className={i.off ? 'off' : ''}>
+          <li key={i.id} data-f={`row-${i.id}`} className={i.off ? 'off' : ''}>
             <div className="plan-main">
               <b>{i.plan === 'gearoil' && info.gearbox ? P.gear[info.gearbox] : P.items[i.plan]}</b>
               <span className="sub">{P.every(every(i))}{i.src && <small className={`src src-${i.src}`}>{P.src[i.src]}</small>}</span>
@@ -157,7 +157,7 @@ export function DocsPanel() {
     <>
       <p className="sub">{M.docsHint}</p>
       {docs.map((d) => (doc?.id === d.id ? <div key={d.id} className="doc">{form}</div> : (
-        <div key={d.id} className={`doc${fresh === d.id ? ' doc-fresh' : ''}`}>
+        <div key={d.id} data-f={`doc-${d.id}`} className={`doc${fresh === d.id ? ' doc-fresh' : ''}`}>
           <div className="doc-head">
             <span className="row-main"><span className="row-title">{d.name}</span>{d.expiry && <span className="row-sub">{t.rem.due(fmt.date(parseDay(d.expiry)))}</span>}</span>
             <span className="doc-btns">
