@@ -130,6 +130,17 @@ export function mergeEntries(car, added) {
 }
 
 // Fill-ups with price per litre, distance since the previous one, and full-to-full consumption.
+// The reading that stands now is the newest dated one. The figure given when the car was added only
+// counts until a reading has been logged, so a wrong starting figure cannot outvote the log.
+export function currentOdo(car, entries) {
+  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].odo > 0) return entries[i].odo
+  return car.startOdo || 0
+}
+
+// A full-to-full figure outside this range is a logging slip (a wrong or estimated odometer reading,
+// a missed fill-up), not a consumption. It is left out of every average and marked on the entry.
+const plausible = (c) => c >= 2 && c <= 30
+
 export function fuelSeries(entries) {
   const out = []
   let prev = null, lastFullOdo = null, acc = 0, est = false
@@ -137,11 +148,14 @@ export function fuelSeries(entries) {
     if (e.type !== 'fuel') continue
     // Older records may hold only the amount paid. They count as spending, but not towards price or consumption.
     const hasL = e.litres > 0, hasO = e.odo > 0
-    const row = { ...e, ppl: hasL && !e.litresEst ? e.amount / e.litres : null, dist: prev && hasO ? e.odo - prev.odo : null, cons: null }
+    const row = { ...e, ppl: hasL && !e.litresEst ? e.amount / e.litres : null, dist: prev && hasO && e.odo > prev.odo ? e.odo - prev.odo : null, cons: null }
     if (!hasL || !hasO) { lastFullOdo = null; acc = 0; est = false; out.push(row); continue }
     if (e.litresEst) est = true
     if (e.full) {
-      if (lastFullOdo != null && e.odo > lastFullOdo) { row.cons = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100; row.consEst = est }
+      if (lastFullOdo != null && e.odo > lastFullOdo) {
+        const c = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100
+        if (plausible(c)) { row.cons = c; row.consEst = est; row.consL = acc + e.litres; row.consKm = e.odo - lastFullOdo } else row.consOdd = c
+      } else if (lastFullOdo != null) row.consOdd = Infinity
       lastFullOdo = e.odo; acc = 0; est = false
     } else acc += e.litres
     out.push(row); prev = e
@@ -184,14 +198,8 @@ export function aggregate(entries, months) {
   const fills = rows.flatMap((r) => r.fills)
   const measured = fills.filter((f) => f.cons != null)
   // Average consumption is litres over distance across measured intervals, not a mean of ratios.
-  let litresM = 0, distM = 0, acc = 0, lastFull = null
-  for (const f of fs) {
-    if (!(f.litres > 0) || !(f.odo > 0)) { lastFull = null; acc = 0; continue }
-    if (f.full) {
-      if (lastFull != null && idx.has(monthKey(f.date))) { litresM += acc + f.litres; distM += f.odo - lastFull }
-      lastFull = f.odo; acc = 0
-    } else acc += f.litres
-  }
+  let litresM = 0, distM = 0
+  for (const f of measured) { litresM += f.consL; distM += f.consKm }
   const totals = { fuel: sum((r) => r.fuel), maint: sum((r) => r.maint), fixed: sum((r) => r.fixed), other: sum((r) => r.other) }
   return {
     rows, fills, measured, totals,
@@ -235,7 +243,7 @@ export const PLAN = [
   { id: 'coolant', km: null, months: 60, match: /hűtőfolyadék|fagyálló|coolant|antifreeze/i },
 ]
 export function servicePlan(car, entries, now, over = {}) {
-  const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
+  const odo = currentOdo(car, entries)
   const odoAt = (date) => { let o = null; for (const e of entries) { if (e.odo > 0 && e.date <= date) o = Math.max(o || 0, e.odo) } return o }
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   return PLAN.map((p) => {
@@ -270,7 +278,7 @@ export function tyreSeason(tyres, now) {
 
 export function reminders(car, entries, now, docs = [], extra = {}) {
   const fs = entries.filter((e) => e.type === 'fuel' && e.odo > 0)
-  const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
+  const odo = currentOdo(car, entries)
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
   const out = []
   const oil = [...entries].reverse().find((e) => e.kind === 'oil')

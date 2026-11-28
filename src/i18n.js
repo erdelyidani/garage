@@ -50,6 +50,7 @@ export const STR = {
       needFull: 'Shown after the next full tank',
     },
     entry: {
+      consOdd: (v) => (v ? `This fill-up would work out at ${v} l/100 km, which cannot be right. The odometer reading here or at the fill-up before is probably off; it is left out of the averages.` : 'The odometer reading is not above the previous full tank, so no consumption can be worked out from it.'),
       moreDetails: 'Tag, photos and place',
       updated: 'Changes saved', editTitle: 'Edit entry', saveChanges: 'Save changes', saveAnyway: 'Save anyway', edit: 'Edit', estimated: 'estimated', route: 'Directions',
       dupWarn: (d) => `An entry of the same kind with the same amount is already logged on ${d}. Save it only if this is a second one.`,
@@ -393,6 +394,7 @@ export const STR = {
       needFull: 'A következő tele tank után látszik',
     },
     entry: {
+      consOdd: (v) => (v ? `Ebből a tankolásból ${v} l/100 km jönne ki, ami nem lehet valós. Valószínűleg ennek vagy az előző tankolásnak az óraállása hibás; az átlagokba nem számít bele.` : 'Az óraállás nem nagyobb az előző tele tankolásénál, ezért ebből nem számolható fogyasztás.'),
       moreDetails: 'Címke, fotók és helyszín',
       updated: 'Módosítás elmentve', editTitle: 'Bejegyzés szerkesztése', saveChanges: 'Módosítás mentése', saveAnyway: 'Mentés mégis', edit: 'Szerkesztés', estimated: 'becsült', route: 'Útvonal',
       dupWarn: (d) => `Ugyanilyen típusú, ugyanekkora összegű bejegyzés már szerepel ezen a napon: ${d}. Csak akkor mentsd, ha ez egy második.`,

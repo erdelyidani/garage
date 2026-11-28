@@ -53,7 +53,11 @@ export function OdoSheet({ onClose }) {
     return () => removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const est = useMemo(() => estimate(rows, vals, car.startOdo), [rows, vals, car.startOdo])
+  // The starting figure given with the car helps place early gaps, unless the log already contradicts it.
+  const est = useMemo(() => {
+    const known = rows.map((r) => vals[r.id]).filter((v) => v > 0)
+    return estimate(rows, vals, car.startOdo && (!known.length || car.startOdo <= Math.min(...known)) ? car.startOdo : 0)
+  }, [rows, vals, car.startOdo])
   const bad = useMemo(() => outOfOrder(rows, vals), [rows, vals])
   const changed = rows.filter((r) => (vals[r.id] || null) !== orig[r.id])
   const missing = rows.filter((r) => !(vals[r.id] > 0)).length

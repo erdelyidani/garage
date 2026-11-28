@@ -1,7 +1,7 @@
 // Adding an entry, looking at one, and its photos and PDFs.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { growFrom } from './motion.js'
-import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId, parseDay } from './data.js'
+import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId, parseDay, currentOdo } from './data.js'
 import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
@@ -130,7 +130,7 @@ export function EntrySheet({ onClose, initial }) {
   const M = t.more
   const F = t.fuel, E = t.entry
   const fs = useMemo(() => entries.filter((e) => e.type === 'fuel'), [entries])
-  const lastOdo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
+  const lastOdo = currentOdo(car, entries)
   const lastFuel = fs[fs.length - 1]
   const [type, setType] = useState(initial?.type || 'fuel')
   const str = (v) => (v > 0 ? String(v).replace('.', ',') : '')
@@ -220,7 +220,8 @@ export function EntrySheet({ onClose, initial }) {
   const withOrig = (n) => [n, origNote].filter(Boolean).join(', ')
   // A reading has to fit between the ones logged before and after its date, so past fill-ups can be added.
   const day = f.date ? +parseDay(f.date) : +now
-  const before = Math.max(car.startOdo || 0, ...entries.filter((e) => e.odo > 0 && +e.date < day).map((e) => e.odo))
+  const logged = entries.some((e) => e.odo > 0)
+  const before = Math.max(logged ? 0 : car.startOdo || 0, ...entries.filter((e) => e.odo > 0 && +e.date < day).map((e) => e.odo))
   const afterAll = entries.filter((e) => e.odo > 0 && +e.date > day).map((e) => e.odo)
   const after = afterAll.length ? Math.min(...afterAll) : null
   const loose = after != null && before >= after   // the log itself is out of order here, so it cannot set limits
@@ -462,6 +463,7 @@ export function EntryDetail({ entry, onClose, from }) {
           {!files.length && <p className="sub">{t.entry.filesHint}</p>}
         </section>
         <div className="fields detail-tag"><TagField value={entry.tag || ''} onChange={(v) => setTag(entry.id, v)} /></div>
+        {fuel?.consOdd != null && <p className="odo-warn" role="note"><Icon name="alert" size={18} />{t.entry.consOdd(Number.isFinite(fuel.consOdd) ? fmt.n1(fuel.consOdd) : null)}</p>}
         <LocEditor loc={entry.loc} onChange={(l) => setLoc(entry.id, l)} fuel={entry.type === 'fuel'} />
         {entry.loc && <a className="btn route" href={routeUrl(entry.loc)} target="_blank" rel="noreferrer"><Icon name="arrow" size={18} />{t.entry.route}</a>}
         {entry.mine && (

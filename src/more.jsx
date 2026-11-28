@@ -1,6 +1,6 @@
 // Trip cost, the maintenance plan, the document store, "keep or sell", and the year card as an image.
 import { useEffect, useMemo, useState } from 'react'
-import { aggregate, monthsBetween, servicePlan, parseDay, isoDay, fuelSeries } from './data.js'
+import { aggregate, monthsBetween, servicePlan, parseDay, isoDay, fuelSeries, currentOdo } from './data.js'
 import { monthPrice } from './fuelprices.js'
 import { useApp, Icon, StatusTag } from './ui.jsx'
 import { FileStrip, Viewer } from './entries.jsx'
@@ -73,7 +73,7 @@ export function PlanPanel() {
   const over = info.plan || {}
   const [edit, setEdit] = useState(false)
   const items = useMemo(() => servicePlan(car, entries, now, over), [car, entries, now, info.plan])
-  const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
+  const odo = currentOdo(car, entries)
   const put = (id, patch) => set({ info: { ...st.info, [car.id]: { ...info, plan: { ...over, [id]: { ...over[id], ...patch } } } } })
   const every = (i) => [i.km && `${fmt.int(i.km)} km`, i.months && P.months(i.months)].filter(Boolean).join(` ${t.rem.or} `) || P.noInterval
   const due = (i) => [i.kmLeft != null && (i.kmLeft < 0 ? P.overKm(fmt.int(-i.kmLeft)) : t.rem.inKm(fmt.int(i.kmLeft))), i.daysLeft != null && (i.daysLeft < 0 ? t.rem.overdueDays(-i.daysLeft) : fmt.date(i.due))].filter(Boolean).join(` ${t.rem.or} `)

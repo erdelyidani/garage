@@ -135,8 +135,48 @@ export function parseReceipt(text) {
 export async function readOdometer(blob, last, onProgress) {
   report = onProgress || (() => {})
   const worker = await getWorker()
+  const img = await createImageBitmap(blob)
+  const seen = new Set()
+  try {
+    // Digits only, scattered anywhere on the picture.
+    await worker.setParameters({ tessedit_char_whitelist: '0123456789. ', tessedit_pageseg_mode: '11' })
+    for (const cut of [190, 165, 215, 140]) {
+      const { data } = await worker.recognize(displayOnly(img, cut))
+      const r = pickOdometer(data.text, last)
+      r.seen.forEach((v) => seen.add(v))
+      if (r.value) return { value: r.value, seen: [...seen] }
+    }
+  } finally {
+    await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }).catch(() => {})
+  }
+  // Nothing fitted on the display-only pictures: read the photo as it is.
   const { data } = await worker.recognize(await prepareImage(blob))
-  return pickOdometer(data.text, last)
+  const r = pickOdometer(data.text, last)
+  return { value: r.value, seen: [...new Set([...seen, ...r.seen])].sort((x, y) => y - x).slice(0, 5) }
+}
+
+// A cluster's display shows near-white characters, while the printed dial numbers are warm-coloured and
+// the rest is dark. Keeping only pixels that are bright in all three channels leaves the display text;
+// a slight blur joins the dots of a dot-matrix font into strokes. The result is black text on white.
+function displayOnly(img, cut) {
+  const k = Math.min(1, 1600 / img.width)
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  const g = c.getContext('2d', { willReadFrequently: true })
+  g.drawImage(img, 0, 0, c.width, c.height)
+  const px = g.getImageData(0, 0, c.width, c.height), d = px.data
+  for (let i = 0; i < d.length; i += 4) { const v = Math.min(d[i], d[i + 1], d[i + 2]) > cut ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255 }
+  g.putImageData(px, 0, 0)
+  const out = document.createElement('canvas')
+  out.width = c.width; out.height = c.height
+  const o = out.getContext('2d', { willReadFrequently: true })
+  o.filter = 'blur(1.5px)'
+  o.drawImage(c, 0, 0)
+  o.filter = 'none'
+  const q = o.getImageData(0, 0, out.width, out.height), e = q.data
+  for (let i = 0; i < e.length; i += 4) { const v = e[i] > 90 ? 0 : 255; e[i] = e[i + 1] = e[i + 2] = v }
+  o.putImageData(q, 0, 0)
+  return out
 }
 export function pickOdometer(text, last) {
   const found = new Set()
