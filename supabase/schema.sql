@@ -107,6 +107,11 @@ drop policy if exists "own files" on public.files;
 create policy "own files" on public.files for all to authenticated
   using (owner = (select auth.uid())) with check (owner = (select auth.uid()));
 
+-- 6b. Let signed-in accounts use the tables at all. The policies above then limit each account to its own rows.
+-- Visitors who are not signed in get no access.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles, public.cars, public.entries, public.files to authenticated;
+
 -- 7. Private storage for photos and PDFs. Each account can only reach the folder named after its own id.
 insert into storage.buckets (id, name, public) values ('files', 'files', false)
   on conflict (id) do nothing;
