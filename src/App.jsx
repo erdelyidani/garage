@@ -25,6 +25,8 @@ function load() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return DEFAULTS }
 }
 
+const ORDER = ['home', 'log', 'stats', 'reminders', 'settings']
+
 export default function App({ cloud }) {
   const api = cloud?.api
   const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {}, odos: {} } : load()))
@@ -47,6 +49,8 @@ export default function App({ cloud }) {
   const [tripOpen, setTripOpen] = useState(false)
   const [tlOpen, setTlOpen] = useState(false)
   const origin = useRef(null)
+  const dir = useRef('none'), lastRoute = useRef(route)
+  if (lastRoute.current !== route) { dir.current = ORDER.indexOf(route) > ORDER.indexOf(lastRoute.current) ? 'fwd' : 'back'; lastRoute.current = route }
   const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const now = useMemo(() => new Date(), [])
   const demoCars = useMemo(() => (cloud ? [] : loadCars(now)), [now])
@@ -141,6 +145,7 @@ export default function App({ cloud }) {
   const vt = (fn) => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(() => flushSync(fn)) : (fn(), null))
   const go = (r) => {
     if (r === route) return
+    document.documentElement.style.setProperty('--vt-x', ORDER.indexOf(r) > ORDER.indexOf(route) ? '28px' : '-28px')
     vt(() => { setRoute(r); scrollTo(0, 0) })
     try { location.hash = ROUTES[r] } catch { /* hash not writable */ }
   }
@@ -282,7 +287,7 @@ export default function App({ cloud }) {
           <button className="btn btn-primary side-add" onClick={() => setSheet(true)}><Icon name="plus" size={22} /><span>{t.addFillUp}</span></button>
           {!api && <p className="demo-badge">{t.demoBadge}</p>}
         </aside>
-        <main className={`main main-${route}`}><Screen /></main>
+        <main className={`main main-${route}`}><div key={route} className={`route route-${dir.current}`}><Screen /></div></main>
         <nav className="tabs" aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
           <span className="lens" aria-hidden="true" />
           {navItems.map((r) => (

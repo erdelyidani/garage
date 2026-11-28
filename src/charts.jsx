@@ -1,6 +1,6 @@
 // One chart system: every chart is a <Plot> over the same list of months, so axes, grid,
 // tooltip, hover band and keyboard behaviour are identical and the charts line up with each other.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useId } from 'react'
 
 export function useWidth() {
   const ref = useRef(null)
@@ -39,8 +39,9 @@ export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPi
   const iw = Math.max(0, w - PAD.l - PAD.r)
   const ih = height - PAD.t - PAD.b
   const bw = n ? iw / n : 0
+  const gid = useId().replace(/:/g, '')
   const s = {
-    w, bw, ih, top: PAD.t, bottom: PAD.t + ih, left: PAD.l,
+    w, bw, ih, top: PAD.t, bottom: PAD.t + ih, left: PAD.l, gid, active, picked: picked ?? null,
     x: (i) => PAD.l + i * bw,
     xc: (i) => PAD.l + (i + 0.5) * bw,
     y: (v) => PAD.t + ih - ((v - scale.lo) / (scale.hi - scale.lo)) * ih,
@@ -98,6 +99,12 @@ export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPi
         <svg ref={svgRef} width={w} height={height} role="img" aria-label={label} tabIndex={0} {...pinch}
           onPointerMove={(e) => { if (!pinchMove(e)) onActive(fromEvent(e)) }} onPointerLeave={(e) => { gest.current.pts.delete(e.pointerId); onActive(null) }}
           onClick={(e) => { const i = fromEvent(e); if (i != null) onPick?.(i) }} onKeyDown={onKey} onBlur={() => onActive(null)}>
+          <defs>
+            <linearGradient id={`${gid}-bar`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#fff" stopOpacity=".62" /></linearGradient>
+            <linearGradient id={`${gid}-area`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".42" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
+            <mask id={`${gid}-mbar`} maskUnits="userSpaceOnUse" x="0" y={PAD.t - 4} width={w} height={ih + 8}><rect x="0" y={PAD.t - 4} width={w} height={ih + 8} fill={`url(#${gid}-bar)`} /></mask>
+            <mask id={`${gid}-marea`} maskUnits="userSpaceOnUse" x="0" y={PAD.t - 4} width={w} height={ih + 8}><rect x="0" y={PAD.t - 4} width={w} height={ih + 8} fill={`url(#${gid}-area)`} /></mask>
+          </defs>
           {scale.ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.l} x2={w - PAD.r} y1={s.y(t)} y2={s.y(t)} className="grid" />
@@ -125,23 +132,30 @@ export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPi
 
 export function Stack({ s, rows, keys }) {
   const bar = Math.min(24, Math.max(4, s.bw * 0.62))
-  return rows.map((r, i) => {
-    let acc = 0
-    const live = keys.filter((k) => r[k] > 0)
-    return live.map((k, j) => {
-      const y1 = s.y(acc + r[k]), y0 = s.y(acc)
-      acc += r[k]
-      const top = j === live.length - 1
-      const h = Math.max(1.5, y0 - y1 - (top ? 0 : 2))
-      const x = s.xc(i) - bar / 2
-      const rad = top ? Math.min(4, h) : 0
-      const yTop = y0 - h
-      return (
-        <path key={`${i}${k}`} fill={`var(--c-${k}, var(--ink-2))`} style={{ animationDelay: `${i * 24}ms` }}
-          d={`M${x},${y0}V${yTop + rad}a${rad},${rad} 0 0 1 ${rad},${-rad}h${bar - 2 * rad}a${rad},${rad} 0 0 1 ${rad},${rad}V${y0}Z`} />
-      )
-    })
-  })
+  const focus = s.active ?? (s.picked != null ? rows.findIndex((r) => r.key === s.picked) : null)
+  // Each segment keeps its identity by month and category, so a new range reshapes the bars instead of redrawing them.
+  return (
+    <g mask={`url(#${s.gid}-mbar)`} className="bars">
+      {rows.map((r, i) => {
+        let acc = 0
+        const live = keys.filter((k) => r[k] > 0)
+        return live.map((k, j) => {
+          const y1 = s.y(acc + r[k]), y0 = s.y(acc)
+          acc += r[k]
+          const top = j === live.length - 1
+          const h = Math.max(1.5, y0 - y1 - (top ? 0 : 2))
+          const x = s.xc(i) - bar / 2
+          const rad = top ? Math.min(4, h, bar / 2) : 0
+          const yTop = y0 - h
+          const d = `M${x.toFixed(1)},${y0.toFixed(1)}V${(yTop + rad).toFixed(1)}a${rad},${rad} 0 0 1 ${rad},${-rad}h${(bar - 2 * rad).toFixed(1)}a${rad},${rad} 0 0 1 ${rad},${rad}V${y0.toFixed(1)}Z`
+          return (
+            <path key={`${r.key}${k}`} className={focus != null && focus >= 0 ? (focus === i ? 'on' : 'dim') : undefined} fill={`var(--c-${k}, var(--ink-2))`}
+              style={{ animationDelay: `${Math.min(i, 30) * 22}ms`, '--glow': `var(--c-${k})`, d: `path("${d}")` }} d={d} />
+          )
+        })
+      })}
+    </g>
+  )
 }
 
 // Points placed by calendar day inside their month slot, joined by a 2px line.
@@ -161,7 +175,7 @@ export function Points({ s, months, points, color, active }) {
       {pts.map((p, j) => {
         const on = p.i === active
         if (dense && !on && !p.mark) return null
-        return <circle key={j} cx={p.x} cy={p.y} r={on ? 5 : 4} fill={color} stroke="var(--surface)" strokeWidth="2" />
+        return <circle key={j} className={on ? 'on' : undefined} style={{ '--glow': color }} cx={p.x} cy={p.y} r={on ? 5.5 : 4} fill={color} stroke="var(--surface)" strokeWidth="2" />
       })}
     </g>
   )
@@ -183,7 +197,7 @@ export function Line({ s, values, color, dashed, width = 2, area }) {
   const last = pts[pts.length - 1]
   return (
     <g>
-      {area && <path className="area" d={`${d}L${last[0]},${s.bottom}L${pts[0][0]},${s.bottom}Z`} fill={color} />}
+      {area && <path className="area" mask={`url(#${s.gid}-marea)`} d={`${d}L${last[0]},${s.bottom}L${pts[0][0]},${s.bottom}Z`} fill={color} />}
       <path className={dashed ? 'late' : 'draw'} pathLength={dashed ? undefined : 1} d={d} fill="none" stroke={color} strokeWidth={width} strokeDasharray={dashed ? '2 6' : undefined} strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={last[0]} cy={last[1]} r="4" fill={dashed ? 'var(--surface)' : color} stroke={dashed ? color : 'var(--surface)'} strokeWidth="2" />
     </g>
@@ -318,6 +332,58 @@ export function Dial({ value, lo, hi, best, worst, children }) {
         )}
       </svg>
       <div className="dial-body">{children}</div>
+    </div>
+  )
+}
+
+// A trend line over a soft fade, for summary tiles. `good` says which direction is an improvement ('down', 'up' or none).
+export function Trend({ values, color = 'var(--accent)', height = 44 }) {
+  const [ref, w] = useWidth()
+  const id = useId().replace(/:/g, '')
+  const vals = values.filter((v) => v != null)
+  if (vals.length < 2) return <div ref={ref} className="trend" style={{ height }} />
+  const lo = Math.min(...vals), hi = Math.max(...vals), n = values.length
+  const x = (i) => 3 + (i * Math.max(0, w - 6)) / (n - 1), y = (v) => height - 5 - ((v - lo) / (hi - lo || 1)) * (height - 12)
+  const pts = values.map((v, i) => (v == null ? null : [x(i), y(v)])).filter(Boolean)
+  const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('')
+  const last = pts[pts.length - 1]
+  return (
+    <div ref={ref} className="trend" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} aria-hidden="true">
+          <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".32" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
+          <path d={`${d}L${last[0]},${height}L${pts[0][0]},${height}Z`} fill={`url(#${id})`} className="trend-area" />
+          <path d={d} pathLength="1" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="draw" />
+          <circle cx={last[0]} cy={last[1]} r="3.5" fill={color} stroke="var(--surface)" strokeWidth="2" className="trend-dot" style={{ '--glow': color }} />
+        </svg>
+      )}
+    </div>
+  )
+}
+
+// Shares of a whole as a ring. Slices are separated by a gap in the surface colour; one can be picked.
+export function Donut({ parts, size = 188, picked, onPick, children }) {
+  const total = parts.reduce((a, p) => a + p.value, 0)
+  const r = size / 2 - 16, c = size / 2, len = 2 * Math.PI * r, gap = parts.filter((p) => p.value > 0).length > 1 ? 3 : 0
+  let at = 0
+  return (
+    <div className="donut" style={{ width: size, height: size }}>
+      <svg width={size} height={size} role="group">
+        <circle cx={c} cy={c} r={r} className="donut-track" />
+        {parts.map((p, i) => {
+          if (!(p.value > 0) || !total) return null
+          const frac = p.value / total, dash = Math.max(0.5, frac * len - gap), off = -at * len
+          at += frac
+          const on = picked === p.key
+          return (
+            <circle key={p.key} cx={c} cy={c} r={r} role="button" tabIndex={0} aria-pressed={on} aria-label={`${p.label}, ${Math.round(frac * 100)}%`}
+              className={`donut-slice${picked ? (on ? ' on' : ' dim') : ''}`} stroke={p.color} strokeDasharray={`${dash} ${len}`} strokeDashoffset={off}
+              style={{ '--glow': p.color, '--d': `${i * 110}ms`, '--len': len }} transform={`rotate(-90 ${c} ${c})`}
+              onClick={() => onPick?.(p.key)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick?.(p.key))} />
+          )
+        })}
+      </svg>
+      <div className="donut-mid">{children}</div>
     </div>
   )
 }

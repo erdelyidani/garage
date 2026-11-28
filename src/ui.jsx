@@ -76,7 +76,7 @@ export function CarArt() {
   )
 }
 
-export function EntryRow({ e, thumbs, swipe }) {
+export function EntryRow({ e, thumbs, swipe, span }) {
   const { t, fmt, fileCount, openEntry, atts, openEdit, removeEntry, setToast } = useApp()
   // On a touch screen a row slides left to show Edit and Delete.
   const [dx, setDx] = useState(0)
@@ -95,6 +95,8 @@ export function EntryRow({ e, thumbs, swipe }) {
     onPointerCancel: () => { g.current = null; setDx((v) => (v < -60 ? -136 : 0)) },
   } : {}
   const moved = useRef(false)
+  const ppl = span && e.type === 'fuel' && e.litres > 0 && !e.litresEst ? e.amount / e.litres : null
+  const where = ppl != null && span[1] > span[0] ? (ppl - span[0]) / (span[1] - span[0]) : null
   const n = fileCount[e.id] || 0
   const sub = e.type === 'fuel'
     ? [e.litres > 0 && `${e.litresEst ? '≈ ' : ''}${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
@@ -113,6 +115,7 @@ export function EntryRow({ e, thumbs, swipe }) {
         <span className="row-main">
           <span className="row-title">{t.kind[e.kind]}{e.tag && <span className="tag">{e.tag}</span>}</span>
           <span className="row-sub">{fmt.day(e.date)}{sub ? `, ${sub}` : ''}</span>
+          {where != null && <span className="row-price" title={`${fmt.n1(ppl)} Ft/l`}><i style={{ '--p': `${Math.round(where * 100)}%` }} /><small>{fmt.n1(ppl)} Ft/l</small></span>}
         </span>
         <span className="row-end">
           <span className="row-amt">{fmt.money(e.amount)}</span>

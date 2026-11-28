@@ -250,6 +250,11 @@ export const STR = {
       del: 'Delete this car', delAsk: (n) => `Delete ${n} with all its entries and files? This cannot be undone.`, delGo: 'Delete car', deleted: 'Car deleted',
     },
     stats: {
+      vsBefore: 'vs the period before', avgMonth: (m) => `${m} a month on average`, peak: (mo, m) => `Most in ${mo}: ${m}`, allCats: 'Everything',
+      shareTitle: 'Where the money goes', shareNote: 'Tap a slice to look at that category alone.',
+      yearsTitle: 'Year against year', habitsTitle: 'When you fill up', habitsUnit: 'days between fill-ups, typically',
+      habitsNote: (d, n) => `Most often on ${d}. From ${n} fill-ups; columns are the 1st to 10th, 11th to 20th and the rest of the month.`, early: '1–10', mid: '11–20', late: '21–31',
+      rec: { title: 'Records', lean: 'Best consumption', cheap: 'Cheapest fuel', dear: 'Dearest fuel', far: 'Longest between fill-ups', month: 'Most expensive month', single: 'Biggest single cost' },
       keepTitle: 'Keep or sell', keepUnit: 'on repairs, last 12 months', keepValue: 'Estimated value now', keepShare: (p) => `${p}% of its value`,
       keepNote: (p, v) => `Repairs and maintenance in the last 12 months came to ${p}% of what the car is worth now (${v}).`, keepNoValue: 'Add the car\'s estimated value to compare it with what repairs cost.',
       zoom: 'Zoom in time', earlier: 'Earlier', later: 'Later', consEst: 'Values marked ≈ in the log use litres estimated from monthly average prices.',
@@ -588,6 +593,11 @@ export const STR = {
       del: 'Autó törlése', delAsk: (n) => `Törlöd ezt: ${n}, minden bejegyzésével és fájljával együtt? Ez nem vonható vissza.`, delGo: 'Autó törlése', deleted: 'Autó törölve',
     },
     stats: {
+      vsBefore: 'az előző időszakhoz képest', avgMonth: (m) => `havonta átlagosan ${m}`, peak: (mo, m) => `Legtöbb: ${mo}, ${m}`, allCats: 'Minden',
+      shareTitle: 'Mire megy a pénz', shareNote: 'Érints meg egy szeletet, hogy csak azt a kategóriát lásd.',
+      yearsTitle: 'Évek egymás mellett', habitsTitle: 'Mikor tankolsz', habitsUnit: 'nap telik el két tankolás között jellemzően',
+      habitsNote: (d, n) => `Leggyakrabban ezen a napon: ${d}. ${n} tankolás alapján; az oszlopok a hónap 1–10., 11–20. napja és a maradék.`, early: '1–10.', mid: '11–20.', late: '21–31.',
+      rec: { title: 'Rekordok', lean: 'Legjobb fogyasztás', cheap: 'Legolcsóbb üzemanyag', dear: 'Legdrágább üzemanyag', far: 'Leghosszabb út két tankolás között', month: 'Legdrágább hónap', single: 'Legnagyobb egyszeri költség' },
       keepTitle: 'Megtartani vagy eladni', keepUnit: 'javításra az elmúlt 12 hónapban', keepValue: 'Becsült érték most', keepShare: (p) => `az érték ${p}%-a`,
       keepNote: (p, v) => `A javítás és karbantartás az elmúlt 12 hónapban az autó mostani értékének ${p}%-át tette ki (${v}).`, keepNoValue: 'Add meg az autó becsült értékét, hogy össze lehessen vetni a javítási költségekkel.',
       zoom: 'Nagyítás időben', earlier: 'Korábbi', later: 'Későbbi', consEst: 'A naplóban ≈ jellel jelölt értékek havi átlagárakból becsült literrel számolnak.',

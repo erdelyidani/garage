@@ -5,6 +5,7 @@ import { deliver } from './export.js'
 import { LegalSheet } from './legal.jsx'
 import { useSeen, useScrolled } from './motion.js'
 import { Empty, CalendarView } from './views.jsx'
+import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records } from './statcards.jsx'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
@@ -118,6 +119,9 @@ export function Stats() {
   const sel = picked && agg.rows.find((r) => r.key === picked)
   const monthCons = (r) => { const m = r.fills.filter((f) => f.cons != null); return m.length ? m.reduce((a, f) => a + f.cons, 0) / m.length : null }
   const empty = !agg.fills.length && total === 0
+  const years = useYears({ entries, cats, now, link })
+  const hab = useMemo(() => habits(entries, st.lang), [entries, st.lang])
+  const only = cats.length === 1 ? cats[0] : null
 
   return (
     <div className="page stats">
@@ -152,12 +156,9 @@ export function Stats() {
 
       {empty ? <Empty icon="stats" title={S.noData} /> : (
         <>
-          <dl className="kpis">
-            <div><dt>{S.totalSpent}</dt><dd><CountUp value={total} format={fmt.money} /></dd></div>
-            <div><dt>{S.distance}</dt><dd><CountUp value={agg.dist} format={fmt.int} /><small>km</small></dd></div>
-            <div><dt>{S.avgCons}</dt><dd><CountUp value={agg.avgCons} format={fmt.n1} /><small>l/100 km</small></dd></div>
-            <div><dt>{S.costKm}</dt><dd><CountUp value={agg.dist ? total / agg.dist : null} format={fmt.n1} /><small>Ft/km</small></dd></div>
-          </dl>
+          <SpendHero agg={agg} months={months} cats={cats} entries={entries} total={total} />
+          <KpiTiles agg={agg} months={months} cats={cats} entries={entries} total={total} />
+          <Records entries={entries} />
 
           <div className={`picked${sel ? ' show' : ''}`} aria-live="polite">
             {sel && (
@@ -172,7 +173,7 @@ export function Stats() {
             )}
           </div>
 
-          <div className="grid" key={win ? 'win' : range}>
+          <div className="grid">
             <ChartCard wide title={S.spendTitle} figure={fmt.money(total / months.length)} unit={S.perMonth}
               note={topMonth && rowTotal(topMonth) > 0 ? S.spendNote(fmt.monthLong(topMonth.key), fmt.money(rowTotal(topMonth))) : null}
               legend={<Legend items={cats.map((c) => ({ label: t.cat[c], color: `var(--c-${c})`, value: fmt.money(agg.totals[c]) }))} />}>
@@ -181,6 +182,11 @@ export function Stats() {
                 {(s) => <Stack s={s} rows={agg.rows} keys={cats} />}
               </Plot>
             </ChartCard>
+
+            <ChartCard title={S.shareTitle} note={S.shareNote}>
+              <ShareCard agg={agg} cats={cats} only={only} onOnly={(k) => { setCats(k ? [k] : CATS); setPicked(null) }} />
+            </ChartCard>
+
 
             <ChartCard wide title={t.loc.mapTitle} figure={spots.length ? t.loc.places(spots.length) : null}
               note={spots.length ? t.loc.mapNote(spots[0].name || t.loc.unnamed, fmt.money(spots[0].total)) : t.loc.noPlaces}>
@@ -199,6 +205,16 @@ export function Stats() {
                 </ol>
               </>)}
             </ChartCard>
+
+            {years && (
+              <ChartCard title={S.yearsTitle} figure={years.figure} unit={years.unit} legend={years.legend}>{years.body}</ChartCard>
+            )}
+
+            {hab && (
+              <ChartCard title={S.habitsTitle} figure={hab.every ? fmt.int(Math.round(hab.every)) : null} unit={hab.every ? S.habitsUnit : null} note={S.habitsNote(hab.days[hab.top], hab.count)}>
+                <HabitsCard h={hab} />
+              </ChartCard>
+            )}
 
             {priced.length > 1 && (
               <ChartCard title={M.stationPrices} figure={fmt.n1(priced[0].ppl)} unit="Ft/l" note={saving > 0 ? M.stationSaving(priced[0].name, fmt.money(saving)) : null}>
@@ -339,6 +355,7 @@ export function Log() {
   const { t, fmt, entries, openExport, openNew } = useApp()
   const [cat, setCat] = useState('all')
   const [view, setView] = useState('list')
+  const span = useMemo(() => { const p = entries.filter((e) => e.type === 'fuel' && e.litres > 0 && !e.litresEst).map((e) => e.amount / e.litres); return p.length > 2 ? [Math.min(...p), Math.max(...p)] : null }, [entries])
   const scrolled = useScrolled(150)
   const [unfold, setUnfold] = useState(false)
   useEffect(() => { if (!scrolled) setUnfold(false) }, [scrolled])
@@ -381,7 +398,7 @@ export function Log() {
       {view === 'list' && groups.map((g) => (
         <section key={g.key} className="log-group">
           <header><h2>{fmt.monthLong(g.key)}</h2><span>{fmt.money(g.total)}</span></header>
-          <ul className="rows">{g.items.map((e) => <EntryRow key={e.id} e={e} thumbs swipe />)}</ul>
+          <ul className="rows">{g.items.map((e) => <EntryRow key={e.id} e={e} thumbs swipe span={span} />)}</ul>
         </section>
       ))}
     </div>
