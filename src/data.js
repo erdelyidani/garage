@@ -1,0 +1,267 @@
+// Demo data and all calculations. When Supabase is connected, only `loadCars` changes:
+// the calculation functions below work on plain entry arrays wherever they come from.
+
+function rng(seed) {
+  let a = seed >>> 0
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, d.getDate())
+export const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+export const isoDay = (d) => `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}`
+export const parseDay = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
+
+export const CATS = ['fuel', 'maint', 'fixed', 'other']
+export const KIND_CAT = {
+  oil: 'maint', tyres: 'maint', brakes: 'maint', battery: 'maint', inspection: 'maint', repair: 'maint',
+  insurance: 'fixed', tax: 'fixed', vignette: 'fixed', parking: 'other', wash: 'other', misc: 'other',
+}
+
+// Approximate positions for the demo stations, so the map has something to show.
+const STATION_LOC = {
+  'MOL Budaörs': [47.4621, 18.953], 'OMV Hungária krt.': [47.4925, 19.106], 'Shell M7': [47.233, 18.654],
+  'MOL Balatonlelle': [46.783, 17.676], 'Orlen Érd': [47.378, 18.913], 'Shell Bartók Béla út': [47.477, 19.045],
+}
+
+const CAR_DEFS = [
+  {
+    id: 'c220', name: 'C220 CDI', make: 'Mercedes-Benz', year: 2006, plate: 'ABC-123', fuelType: 'diesel', tank: 62,
+    startOdo: 236400, daily: 45, base: 6.75, priceBase: 606, seed: 220, inspectionDue: [2027, 8, 14],
+    stations: ['MOL Budaörs', 'OMV Hungária krt.', 'Shell M7', 'MOL Balatonlelle', 'Orlen Érd'],
+    costs: [
+      ['oil', [2025, 2, 14], 46800, 'Olaj + szűrők'], ['inspection', [2025, 8, 9], 38900, ''],
+      ['tyres', [2025, 10, 18], 132000, 'Téli gumi, 4 db'], ['battery', [2026, 0, 21], 41900, ''],
+      ['oil', [2026, 2, 12], 49500, 'Olaj + szűrők'], ['brakes', [2026, 5, 24], 86400, 'Első betétek és tárcsák'],
+      ['insurance', [2025, 1, 1], 49800, ''], ['insurance', [2026, 1, 1], 53200, ''],
+      ['tax', [2025, 2, 17], 27600, ''], ['tax', [2026, 2, 16], 27600, ''],
+      ['vignette', [2025, 0, 6], 57260, ''], ['vignette', [2026, 0, 5], 59210, ''],
+    ],
+  },
+  {
+    id: 'swift', name: 'Swift', make: 'Suzuki', year: 2019, plate: 'XYZ-789', fuelType: 'petrol', tank: 37,
+    startOdo: 61200, daily: 24, base: 5.35, priceBase: 598, seed: 77, inspectionDue: [2027, 3, 22],
+    stations: ['MOL Budaörs', 'Shell Bartók Béla út', 'OMV Hungária krt.'],
+    costs: [
+      ['oil', [2025, 4, 8], 32400, ''], ['inspection', [2025, 3, 22], 36500, ''],
+      ['tyres', [2025, 10, 4], 78000, 'Téli gumi, 4 db'], ['oil', [2026, 4, 12], 34900, ''],
+      ['insurance', [2025, 5, 1], 38400, ''], ['insurance', [2026, 5, 1], 40100, ''],
+      ['tax', [2025, 2, 17], 15800, ''], ['tax', [2026, 2, 16], 15800, ''],
+      ['vignette', [2026, 6, 2], 6620, '10 napos'],
+    ],
+  },
+]
+
+function genCar(def, now) {
+  const r = rng(def.seed)
+  const fuel = []
+  let d = new Date(2024, 11, 3 + Math.floor(r() * 4))
+  let odo = def.startOdo
+  let carry = 0
+  let first = true
+  let n = 0
+  while (d <= now) {
+    const t = (d - new Date(2024, 11, 1)) / 864e5
+    const price = def.priceBase + 16 * Math.sin(t / 95) - 9 * Math.cos(t / 210) + (r() - 0.5) * 14
+    let litres
+    let full = true
+    if (first) {
+      litres = def.tank * (0.62 + r() * 0.2)
+    } else {
+      const gap = fuel.gapDays
+      const dist = Math.round(gap * def.daily * (0.78 + r() * 0.44))
+      odo += dist
+      const season = Math.cos((d.getMonth() / 12) * Math.PI * 2) * 0.42
+      const cons = def.base + season + (r() - 0.5) * 0.7
+      const need = (dist * cons) / 100 + carry
+      full = r() > 0.1
+      litres = full ? need : need * (0.4 + r() * 0.2)
+      carry = need - litres
+    }
+    litres = Math.round(litres * 100) / 100
+    const station = def.stations[Math.floor(r() * def.stations.length)]
+    const [lat, lng] = STATION_LOC[station]
+    fuel.push({
+      id: `${def.id}-f${n++}`, type: 'fuel', kind: 'fuel', cat: 'fuel', date: d, odo, litres, full,
+      amount: Math.round(litres * price), station, loc: { lat, lng, src: 'demo' },
+    })
+    first = false
+    fuel.gapDays = 10 + Math.floor(r() * 8)
+    d = addDays(d, fuel.gapDays)
+  }
+  const odoAt = (date) => {
+    let o = def.startOdo
+    for (const f of fuel) { if (f.date <= date) o = f.odo; else break }
+    return o
+  }
+  const costs = []
+  for (const [kind, [y, m, day], amount, note] of def.costs) {
+    const date = new Date(y, m, day)
+    if (date > now) continue
+    costs.push({ id: `${def.id}-${kind}-${isoDay(date)}`, type: KIND_CAT[kind] === 'maint' ? 'service' : 'cost', kind, cat: KIND_CAT[kind], date, amount, note, odo: odoAt(date) })
+  }
+  for (let m = new Date(2024, 11, 1); m <= now; m = addMonths(m, 1)) {
+    const k = 1 + Math.floor(r() * 3)
+    for (let i = 0; i < k; i++) {
+      const date = new Date(m.getFullYear(), m.getMonth(), 2 + Math.floor(r() * 26))
+      if (date > now) continue
+      costs.push({ id: `${def.id}-parking-${isoDay(date)}-${i}`, type: 'cost', kind: 'parking', cat: 'other', date, amount: 600 + Math.round(r() * 9) * 200, note: '', odo: odoAt(date) })
+    }
+    if (r() > 0.55) {
+      const date = new Date(m.getFullYear(), m.getMonth(), 5 + Math.floor(r() * 20))
+      if (date <= now) costs.push({ id: `${def.id}-wash-${isoDay(date)}`, type: 'cost', kind: 'wash', cat: 'other', date, amount: 3990, note: '', odo: odoAt(date) })
+    }
+  }
+  const { costs: _c, stations: _s, ...meta } = def
+  return { ...meta, entries: [...fuel, ...costs] }
+}
+
+export function loadCars(now) { return CAR_DEFS.map((d) => genCar(d, now)) }
+
+export function mergeEntries(car, added) {
+  const extra = (added || []).map((e) => ({ ...e, date: parseDay(e.date), type: e.type || 'fuel', kind: e.kind || 'fuel', cat: e.cat || 'fuel', mine: true }))
+  return [...car.entries, ...extra].sort((a, b) => a.date - b.date || (a.odo || 0) - (b.odo || 0))
+}
+
+// Fill-ups with price per litre, distance since the previous one, and full-to-full consumption.
+export function fuelSeries(entries) {
+  const out = []
+  let prev = null, lastFullOdo = null, acc = 0
+  for (const e of entries) {
+    if (e.type !== 'fuel') continue
+    const row = { ...e, ppl: e.amount / e.litres, dist: prev ? e.odo - prev.odo : null, cons: null }
+    if (e.full) {
+      if (lastFullOdo != null && e.odo > lastFullOdo) row.cons = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100
+      lastFullOdo = e.odo; acc = 0
+    } else acc += e.litres
+    out.push(row); prev = e
+  }
+  return out
+}
+
+export function monthsBetween(from, to) {
+  const out = []
+  for (let d = new Date(from.getFullYear(), from.getMonth(), 1); d <= to; d = addMonths(d, 1)) out.push(monthKey(d))
+  return out
+}
+
+export function rangeMonths(range, entries, now) {
+  const first = entries.length ? entries[0].date : now
+  if (range === 'all') return monthsBetween(first, now)
+  if (range === 'ytd') return monthsBetween(new Date(now.getFullYear(), 0, 1), now)
+  const n = range === '6m' ? 6 : 12
+  const start = new Date(now.getFullYear(), now.getMonth() - (n - 1), 1)
+  return monthsBetween(start > first ? start : new Date(first.getFullYear(), first.getMonth(), 1), now)
+}
+
+export function aggregate(entries, months) {
+  const idx = new Map(months.map((k, i) => [k, i]))
+  const fs = fuelSeries(entries)
+  const rows = months.map((k) => ({ key: k, fuel: 0, maint: 0, fixed: 0, other: 0, dist: 0, litres: 0, fills: [] }))
+  for (const e of entries) {
+    const i = idx.get(monthKey(e.date))
+    if (i == null) continue
+    rows[i][e.cat] += e.amount
+  }
+  for (const f of fs) {
+    const i = idx.get(monthKey(f.date))
+    if (i == null) continue
+    rows[i].fills.push(f)
+    rows[i].litres += f.litres
+    if (f.dist) rows[i].dist += f.dist
+  }
+  const sum = (fn) => rows.reduce((a, r) => a + fn(r), 0)
+  const fills = rows.flatMap((r) => r.fills)
+  const measured = fills.filter((f) => f.cons != null)
+  // Average consumption is litres over distance across measured intervals, not a mean of ratios.
+  let litresM = 0, distM = 0, acc = 0, lastFull = null
+  for (const f of fs) {
+    if (f.full) {
+      if (lastFull != null && idx.has(monthKey(f.date))) { litresM += acc + f.litres; distM += f.odo - lastFull }
+      lastFull = f.odo; acc = 0
+    } else acc += f.litres
+  }
+  const totals = { fuel: sum((r) => r.fuel), maint: sum((r) => r.maint), fixed: sum((r) => r.fixed), other: sum((r) => r.other) }
+  return {
+    rows, fills, measured, totals,
+    dist: sum((r) => r.dist),
+    avgCons: distM ? (litresM / distM) * 100 : null,
+    best: measured.length ? Math.min(...measured.map((f) => f.cons)) : null,
+    worst: measured.length ? Math.max(...measured.map((f) => f.cons)) : null,
+  }
+}
+
+export function forecast(entries, now) {
+  const y = now.getFullYear()
+  const months = Array.from({ length: 12 }, (_, m) => `${y}-${String(m + 1).padStart(2, '0')}`)
+  const lastMonths = months.map((k) => `${y - 1}${k.slice(4)}`)
+  const tot = (r) => r.fuel + r.maint + r.fixed + r.other
+  const cur = aggregate(entries, months).rows.map(tot)
+  const last = aggregate(entries, lastMonths).rows.map(tot)
+  const prev12 = monthsBetween(new Date(y, now.getMonth() - 12, 1), new Date(y, now.getMonth() - 1, 1))
+  const avg = aggregate(entries, prev12).rows.map(tot).reduce((a, b) => a + b, 0) / 12
+  const m = now.getMonth()
+  const actual = [], projected = [], lastCum = []
+  let c = 0, l = 0
+  for (let i = 0; i < 12; i++) {
+    l += last[i]; lastCum.push(l)
+    if (i < m) { c += cur[i]; actual.push(c); projected.push(null) }
+    else if (i === m) { actual.push(c + cur[i]); projected.push(c + cur[i]); c += Math.max(cur[i], avg) }
+    else { actual.push(null); c += avg; projected.push(c) }
+  }
+  return { months, actual, projected, lastCum, yearEnd: c, soFar: actual[m], hasLast: l > 0, year: y }
+}
+
+export function reminders(car, entries, now, docs = []) {
+  const fs = entries.filter((e) => e.type === 'fuel')
+  const odo = fs.length ? fs[fs.length - 1].odo : car.startOdo
+  const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
+  const out = []
+  const oil = [...entries].reverse().find((e) => e.kind === 'oil')
+  if (oil) {
+    const due = addMonths(oil.date, 12)
+    // A service logged without an odometer reading uses the last fill-up reading before it.
+    const oilOdo = oil.odo ?? [...fs].reverse().find((f) => f.date <= oil.date)?.odo ?? odo
+    const kmLeft = oilOdo + 15000 - odo
+    const frac = Math.max((odo - oilOdo) / 15000, (now - oil.date) / (due - oil.date))
+    out.push({ id: 'oil', kmLeft, due, daysLeft: days(due), frac, interval: [15000, 12] })
+  }
+  const span = (id, due, monthsBack) => {
+    const start = addMonths(due, -monthsBack)
+    out.push({ id, due, daysLeft: days(due), frac: (now - start) / (due - start) })
+  }
+  const [iy, im, id] = car.inspectionDue
+  span('inspection', new Date(iy, im, id), 24)
+  const ins = [...entries].reverse().find((e) => e.kind === 'insurance')
+  if (ins) span('insurance', addMonths(ins.date, 12), 12)
+  const vig = [...entries].reverse().find((e) => e.kind === 'vignette' && e.amount > 20000)
+  if (vig) span('vignette', new Date(vig.date.getFullYear() + 1, 0, 31), 13)
+  for (const d of docs) {
+    if (!d.expiry) continue
+    const due = parseDay(d.expiry)
+    out.push({ id: `doc-${d.id}`, title: d.name, due, daysLeft: days(due), frac: (now - addMonths(due, -12)) / (due - addMonths(due, -12)) })
+  }
+  for (const r of out) {
+    r.frac = Math.min(1.05, Math.max(0, r.frac))
+    r.status = r.daysLeft < 0 || (r.kmLeft != null && r.kmLeft < 0) ? 'overdue' : r.frac > 0.85 ? 'soon' : 'ok'
+  }
+  return { odo, list: out.sort((a, b) => b.frac - a.frac) }
+}
+
+// Fill-ups grouped by place (about 100 m), for the map.
+export function places(fills) {
+  const m = new Map()
+  for (const f of fills) {
+    if (!f.loc) continue
+    const key = `${f.loc.lat.toFixed(3)},${f.loc.lng.toFixed(3)}`
+    const p = m.get(key) || { key, lat: f.loc.lat, lng: f.loc.lng, name: f.station || '', total: 0, litres: 0, count: 0 }
+    p.total += f.amount; p.litres += f.litres; p.count += 1
+    if (!p.name && f.station) p.name = f.station
+    m.set(key, p)
+  }
+  return [...m.values()].sort((a, b) => b.total - a.total)
+}

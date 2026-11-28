@@ -1,0 +1,268 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { STR, makeFmt } from './i18n.js'
+import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween } from './data.js'
+import { Ctx, useApp, Icon, CarArt, CarPicker, EntryRow, StatusTag, remText } from './ui.jsx'
+import { Gauge, CountUp, Odometer, Dial } from './charts.jsx'
+import { Stats, Log, Reminders, Settings } from './screens.jsx'
+import { EntrySheet, EntryDetail } from './entries.jsx'
+import * as store from './files.js'
+import { ExportSheet } from './exportui.jsx'
+import { Attention, CarSheet, YearSheet, useRange } from './extras.jsx'
+
+const KEY = 'garage.v1'
+const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, recur: [], budget: {}, info: {} }
+const ROUTES = { home: 'home', log: 'log', stats: 'stats', reminders: 'reminders', settings: 'prefs' }
+const fromHash = () => Object.keys(ROUTES).find((k) => ROUTES[k] === location.hash.slice(1)) || 'home'
+
+function load() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return DEFAULTS }
+}
+
+export default function App() {
+  const [st, setSt] = useState(load)
+  const [route, setRoute] = useState(fromHash)
+  const [sheet, setSheet] = useState(false)
+  const [toast, setToast] = useState(null)
+  const [atts, setAtts] = useState([])
+  const [detailId, setDetailId] = useState(null)
+  const [exporting, setExporting] = useState(false)
+  const [carOpen, setCarOpen] = useState(false)
+  const [yearOpen, setYearOpen] = useState(false)
+  const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const now = useMemo(() => new Date(), [])
+  const cars = useMemo(() => loadCars(now), [now])
+
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)) } catch { /* storage unavailable: keep working in memory */ } }, [st])
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const on = (e) => setSysDark(e.matches)
+    mq.addEventListener('change', on)
+    const onHash = () => setRoute(fromHash())
+    addEventListener('hashchange', onHash)
+    return () => { mq.removeEventListener('change', on); removeEventListener('hashchange', onHash) }
+  }, [])
+  const mode = st.mode === 'system' ? (sysDark ? 'dark' : 'light') : st.mode
+  useLayoutEffect(() => {
+    const el = document.documentElement
+    el.dataset.theme = st.theme; el.dataset.mode = mode; el.lang = st.lang
+    const bg = getComputedStyle(el).getPropertyValue('--bg').trim()
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg)
+  }, [st.theme, mode, st.lang])
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 2600); return () => clearTimeout(id) }, [toast])
+
+  const car = cars.find((c) => c.id === st.carId) || cars[0]
+  // A location or tag set by hand overrides whatever the entry came with.
+  const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => (e.id in st.locs || e.id in st.tags ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag } : e))
+  const entries = useMemo(() => entriesOf(car), [car, st.added, st.locs, st.tags])
+  const setTag = (id, tag) => setSt((s) => ({ ...s, tags: { ...s.tags, [id]: tag } }))
+  const addRecur = (r) => setSt((s) => ({ ...s, recur: [...(s.recur || []), r] }))
+  const addEntries = (rows) => setSt((s) => ({ ...s, added: { ...s.added, [car.id]: [...(s.added[car.id] || []), ...rows] } }))
+  const replaceAll = (state, files) => {
+    atts.forEach((a) => store.remove(a.id))
+    files.forEach(store.put)
+    setAtts(files)
+    setSt({ ...DEFAULTS, ...state })
+  }
+  const setLoc = (id, loc) => setSt((s) => ({ ...s, locs: { ...s.locs, [id]: loc } }))
+  const t = STR[st.lang]
+  const fmt = useMemo(() => makeFmt(st.lang), [st.lang])
+  const set = (patch) => setSt((s) => ({ ...s, ...patch }))
+  // Screen changes and theme changes run as view transitions where the browser supports them.
+  const vt = (fn) => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(() => flushSync(fn)) : (fn(), null))
+  const go = (r) => {
+    if (r === route) return
+    vt(() => { setRoute(r); scrollTo(0, 0) })
+    try { location.hash = ROUTES[r] } catch { /* hash not writable */ }
+  }
+  // Theme and brightness changes spread out as a circle from where the person tapped.
+  const swap = (e, patch) => {
+    const el = document.documentElement
+    el.style.setProperty('--vx', `${e?.clientX ?? innerWidth / 2}px`)
+    el.style.setProperty('--vy', `${e?.clientY ?? innerHeight / 2}px`)
+    el.classList.add('vt-theme')
+    const tr = vt(() => set(patch))
+    if (tr) tr.finished.finally(() => el.classList.remove('vt-theme')); else el.classList.remove('vt-theme')
+  }
+  useEffect(() => { store.listAll().then((all) => setAtts(all || [])) }, [])
+  const addFiles = (entryId, recs) => {
+    const linked = recs.map((r) => ({ ...r, entryId }))
+    linked.forEach(store.put)
+    setAtts((a) => [...a, ...linked])
+  }
+  const removeFile = (id) => { store.remove(id); setAtts((a) => a.filter((x) => x.id !== id)) }
+  const addEntry = (e, files) => {
+    setSt((s) => ({ ...s, added: { ...s.added, [car.id]: [...(s.added[car.id] || []), e] } }))
+    if (files?.length) addFiles(e.id, files)
+  }
+  const removeEntry = (id) => {
+    atts.filter((a) => a.entryId === id).forEach((a) => store.remove(a.id))
+    setAtts((a) => a.filter((x) => x.entryId !== id))
+    setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.filter((e) => e.id !== id)])) }))
+  }
+  const resetMine = () => {
+    const ids = new Set(Object.values(st.added).flat().map((e) => e.id))
+    atts.filter((a) => ids.has(a.entryId)).forEach((a) => store.remove(a.id))
+    setAtts((a) => a.filter((x) => !ids.has(x.entryId)))
+    set({ added: {}, locs: {}, tags: {} })
+  }
+  const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
+  const detail = detailId && entries.find((e) => e.id === detailId)
+
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true) }
+  const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
+  const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="app">
+        <aside className="side">
+          <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span className="side-text">{t.appName}</span></div>
+          <CarPicker />
+          <nav aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
+            <span className="lens" aria-hidden="true" />
+            {navItems.map((r) => (
+              <button key={r} className={`side-link${route === r ? ' on' : ''}`} aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>
+                <Icon name={r} size={22} /><span>{t.nav[r]}</span>
+              </button>
+            ))}
+          </nav>
+          <button className="btn btn-primary side-add" onClick={() => setSheet(true)}><Icon name="plus" size={22} /><span>{t.addFillUp}</span></button>
+          <p className="demo-badge">{t.demoBadge}</p>
+        </aside>
+        <main className={`main main-${route}`}><Screen /></main>
+        <nav className="tabs" aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
+          <span className="lens" aria-hidden="true" />
+          {navItems.map((r) => (
+            <button key={r} className={route === r ? 'on' : ''} aria-current={route === r ? 'page' : undefined} onClick={() => go(r)}>
+              <Icon name={r} /><span>{t.nav[r]}</span>
+            </button>
+          ))}
+        </nav>
+        {!sheet && !detail && !exporting && !carOpen && !yearOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
+        {sheet && <EntrySheet onClose={() => setSheet(false)} />}
+        {carOpen && <CarSheet onClose={() => setCarOpen(false)} />}
+        {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
+        {exporting && <ExportSheet onClose={() => setExporting(false)} />}
+        {detail && <EntryDetail entry={detail} onClose={() => setDetailId(null)} />}
+        <div className="toast-wrap" aria-live="polite">{toast && <div className="toast"><Icon name="check" size={18} />{toast}</div>}</div>
+      </div>
+    </Ctx.Provider>
+  )
+}
+
+function Home() {
+  const { t, fmt, car, entries, now, st, set, go, openCar, openYear } = useApp()
+  const fileRef = useRef(null)
+  const range = useRange()
+  const photo = st.photos[car.id]
+  const data = useMemo(() => {
+    const last12 = monthsBetween(new Date(now.getFullYear(), now.getMonth() - 11, 1), now)
+    const prev12 = monthsBetween(new Date(now.getFullYear(), now.getMonth() - 23, 1), new Date(now.getFullYear(), now.getMonth() - 12, 1))
+    const a = aggregate(entries, last12), b = aggregate(entries, prev12)
+    const cur = a.rows[a.rows.length - 1]
+    return {
+      avg: a.avgCons, delta: a.avgCons != null && b.avgCons != null ? a.avgCons - b.avgCons : null,
+      best: a.best, worst: a.worst,
+      dial: a.avgCons != null ? [Math.floor(a.avgCons - 2), Math.floor(a.avgCons - 2) + 5] : [3, 8],
+      last6: a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other),
+      max6: Math.max(1, ...a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other)),
+      monthSpend: cur.fuel + cur.maint + cur.fixed + cur.other, monthKm: cur.dist,
+      rem: reminders(car, entries, now, st.info?.[car.id]?.docs),
+      recent: [...entries].reverse().slice(0, 6),
+    }
+  }, [entries, car, now, st.info])
+  const next = data.rem.list[0]
+
+  const onPhoto = (e) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(img.width, img.height))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      set({ photos: { ...st.photos, [car.id]: c.toDataURL('image/jpeg', 0.82) } })
+      URL.revokeObjectURL(img.src)
+    }
+    img.src = URL.createObjectURL(f)
+    e.target.value = ''
+  }
+
+  return (
+    <div className="home">
+      <section className={`hero${photo ? ' has-photo' : ''}`}>
+        {photo ? <img src={photo} alt="" /> : <CarArt />}
+        <div className="hero-top">
+          <CarPicker compact />
+          <button className="chip-btn" onClick={() => fileRef.current.click()}><Icon name="camera" size={18} />{photo ? t.home.changePhoto : t.home.addPhoto}</button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPhoto} />
+        </div>
+        <div className="hero-id">
+          <h1>{car.make} {car.name}</h1>
+          <p><span>{car.year}</span><span className="plate">{car.plate}</span></p>
+          <div className="hero-actions">
+            <button className="btn btn-small" onClick={openCar}><Icon name="settings" size={18} />{t.more.carDetails}</button>
+            <button className="btn btn-small" onClick={openYear}><Icon name="stats" size={18} />{t.more.yearReview}</button>
+          </div>
+        </div>
+      </section>
+
+      <Attention />
+
+      <section className="dash">
+        <div className="dial-card">
+          <h2 className="dial-title">{t.home.avgCons}</h2>
+          <Dial value={data.avg} lo={data.dial[0]} hi={data.dial[1]} best={data.best} worst={data.worst}>
+            <p className="fig-hero"><CountUp value={data.avg} format={fmt.n1} ms={1400} /></p>
+            <span className="dial-unit">l/100 km</span>
+          </Dial>
+          <p className="sub dial-sub">{data.delta != null ? t.home.vsPrev(fmt.signed1(data.delta)) : t.home.last12}</p>
+          <div className="odo">
+            <Odometer value={data.rem.odo} label={`${t.home.odometer}: ${fmt.int(data.rem.odo)} km`} />
+            <span className="odo-unit">km</span>
+          </div>
+          <span className="sub">{t.home.thisMonthKm(fmt.int(data.monthKm))}</span>
+          {range != null && <span className="range"><Icon name="fuel" size={16} />{t.more.range(fmt.int(range))}</span>}
+        </div>
+        <button className="tile" onClick={() => go('stats')}>
+          <span className="label">{t.home.spendMonth}</span>
+          <span className="fig-num"><CountUp value={data.monthSpend} format={fmt.money} /></span>
+          <span className="mini-bars" aria-hidden="true">
+            {data.last6.map((v, i) => <i key={i} style={{ '--h': `${Math.max(6, (v / data.max6) * 100)}%`, '--d': `${i * 60}ms` }} className={i === data.last6.length - 1 ? 'now' : ''} />)}
+          </span>
+          <span className="tile-go"><Icon name="arrow" size={18} /></span>
+        </button>
+        <button className="tile" onClick={() => go('reminders')}>
+          <span className="label">{t.home.nextDue}</span>
+          <span className="fig-num">{next ? next.title || t.rem[next.id] : '–'}</span>
+          <span className="sub">{next && remText(next, t, fmt)}</span>
+          <span className="tile-go"><Icon name="arrow" size={18} /></span>
+        </button>
+      </section>
+
+      <section className="panel due">
+        <h2>{t.home.dueSoon}</h2>
+        <ul className="due-list">
+          {data.rem.list.slice(0, 3).map((r) => (
+            <li key={r.id}>
+              <Gauge frac={r.frac} status={r.status} size={46} />
+              <span className="row-main">
+                <span className="row-title">{r.title || t.rem[r.id]}</span>
+                <span className="row-sub">{remText(r, t, fmt)}</span>
+              </span>
+              <StatusTag status={r.status} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="panel recent">
+        <header><h2>{t.home.recent}</h2><button className="link" onClick={() => go('log')}>{t.home.seeAll}</button></header>
+        <ul className="rows">{data.recent.map((e) => <EntryRow key={e.id} e={e} />)}</ul>
+      </section>
+      {!photo && <p className="foot-note">{t.home.photoHint}</p>}
+    </div>
+  )
+}

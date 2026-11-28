@@ -1,0 +1,270 @@
+// Notices on the home screen, the car details sheet, the year in review, and backup / restore / import.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import JSZip from 'jszip'
+import { isoDay, parseDay, reminders } from './data.js'
+import { insights, tyreKm, trueCost, yearReview, nextDate, parseCsv } from './extras.js'
+import { deliver } from './export.js'
+import { useApp, Icon } from './ui.jsx'
+import { FileStrip, Viewer } from './entries.jsx'
+import { CountUp } from './charts.jsx'
+
+function useEscape(onClose) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [onClose])
+}
+const num = (s) => { const v = parseFloat(String(s).replace(/[\s ]/g, '').replace(',', '.')); return Number.isFinite(v) ? v : null }
+
+// Things that need a decision or a look: recurring costs that are due, a consumption jump, the budget.
+export function Attention() {
+  const { t, fmt, st, set, car, entries, now, addEntry, setToast } = useApp()
+  const M = t.more
+  const ins = useMemo(() => insights(car, entries, now, st), [car, entries, now, st.budget, st.recur])
+  const advance = (r) => set({ recur: st.recur.map((x) => (x.id === r.id ? { ...x, next: nextDate(x.next, x.every) } : x)) })
+  const items = []
+  for (const r of ins.due) {
+    items.push(
+      <li key={r.id} className="notice">
+        <span className="notice-ico"><Icon name="clock" size={18} /></span>
+        <div><b>{M.dueTitle(t.kind[r.kind])}</b><p>{M.dueText(fmt.money(r.amount), fmt.date(parseDay(r.next)))}</p>
+          <div className="notice-actions">
+            <button className="btn btn-small btn-primary" onClick={() => { addEntry({ id: `mine-${Date.now()}`, type: 'cost', kind: r.kind, cat: r.cat, date: r.next, amount: r.amount, note: r.note || '' }); advance(r); setToast(M.confirmed) }}>{M.confirm}</button>
+            <button className="btn btn-small btn-quiet" onClick={() => advance(r)}>{M.skip}</button>
+          </div>
+        </div>
+      </li>,
+    )
+  }
+  if (ins.warn) items.push(
+    <li key="warn" className="notice notice-warn"><span className="notice-ico"><Icon name="alert" size={18} /></span>
+      <div><b>{M.warnTitle}</b><p>{M.warnText(ins.warn.pct, fmt.n1(ins.warn.last), fmt.n1(ins.warn.usual))}</p></div></li>,
+  )
+  if (ins.budget) {
+    const over = ins.budget.frac > 1
+    items.push(
+      <li key="budget" className={`notice${over ? ' notice-warn' : ''}`}><span className="notice-ico"><Icon name={over ? 'alert' : 'stats'} size={18} /></span>
+        <div><b>{over ? M.budgetOver : M.budgetLeft(fmt.money(ins.budget.limit - ins.budget.spent))}</b><p>{M.budgetText(fmt.money(ins.budget.spent), fmt.money(ins.budget.limit))}</p>
+          <span className="meter" style={{ '--f': `${Math.min(100, ins.budget.frac * 100)}%` }} /></div></li>,
+    )
+  }
+  if (!items.length) return null
+  return <ul className="notices">{items}</ul>
+}
+
+export function useRange() {
+  const { car, entries, now, st } = useApp()
+  return useMemo(() => insights(car, entries, now, st).range, [car, entries, now])
+}
+
+const Money = ({ label, value, onChange, hint }) => (
+  <label className="field"><span>{label}</span>
+    <span className="input"><input inputMode="numeric" autoComplete="off" value={value ?? ''} onChange={(e) => onChange(e.target.value)} /><i>Ft</i></span>
+    {hint && <small className="sub">{hint}</small>}
+  </label>
+)
+
+export function CarSheet({ onClose }) {
+  const { t, fmt, st, set, car, entries, now, atts, addFiles, removeFile, setToast } = useApp()
+  const M = t.more
+  const info = st.info?.[car.id] || {}
+  const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
+  const [view, setView] = useState(null)
+  const [doc, setDoc] = useState({ name: '', expiry: '' })
+  useEscape(() => (view ? setView(null) : onClose()))
+  const odo = useMemo(() => reminders(car, entries, now).odo, [car, entries, now])
+  const ty = tyreKm(info.tyres, odo)
+  const tco = trueCost({ ...info, price: num(info.price), value: num(info.value) }, entries, now)
+  const recur = (st.recur || []).filter((r) => r.carId === car.id)
+  const swap = (to) => { put({ tyres: { swaps: [...(info.tyres?.swaps || []), { to, date: isoDay(now), odo }] } }); setToast(M.swapped) }
+  const docs = info.docs || []
+  const addDoc = () => {
+    if (!doc.name.trim()) return
+    put({ docs: [...docs, { id: Date.now().toString(36), name: doc.name.trim(), expiry: doc.expiry }] })
+    setDoc({ name: '', expiry: '' })
+  }
+  return (
+    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet carsheet" role="dialog" aria-modal="true" aria-labelledby="car-title">
+        <header>
+          <h2 id="car-title">{M.carDetails}</h2>
+          <button className="icon-btn" aria-label={t.close} onClick={onClose} autoFocus><Icon name="close" /></button>
+        </header>
+        <p className="sheet-car">{car.make} {car.name}, {car.year}</p>
+
+        <section>
+          <h3>{M.value}</h3>
+          <div className="fields">
+            <Money label={M.price} value={info.price} onChange={(v) => put({ price: v })} />
+            <label className="field"><span>{M.bought}</span><span className="input"><input type="date" value={info.bought || ''} max={isoDay(now)} onChange={(e) => put({ bought: e.target.value })} /></span></label>
+            <Money label={M.valueNow} value={info.value} onChange={(v) => put({ value: v })} />
+            <Money label={M.budget} value={st.budget?.[car.id] ?? ''} onChange={(v) => set({ budget: { ...st.budget, [car.id]: num(v) || 0 } })} />
+          </div>
+          {tco && <p className="sub">{M.valueLine(fmt.money(tco.dep), fmt.n1(tco.years))}</p>}
+          <p className="sub">{M.budgetHint}</p>
+        </section>
+
+        <section>
+          <h3>{M.tyres}</h3>
+          <ul className="plain-list">
+            {['summer', 'winter'].map((k) => (
+              <li key={k}>
+                <span className="row-main"><span className="row-title">{M[k]}</span><span className="row-sub">{ty.on ? M.tyreKm(fmt.int(ty.km[k])) : ''}</span></span>
+                {ty.on === k ? <span className="status"><Icon name="check" size={14} />{M.fitted}</span>
+                  : <button className="btn btn-small" onClick={() => swap(k)}>{M.swapTo(M[k])}</button>}
+              </li>
+            ))}
+          </ul>
+          <p className="sub">{ty.last ? M.lastSwap(fmt.date(parseDay(ty.last.date))) : M.tyreNone}</p>
+        </section>
+
+        <section>
+          <h3>{M.docs}</h3>
+          <p className="sub">{M.docsHint}</p>
+          {docs.map((d) => (
+            <div key={d.id} className="doc">
+              <div className="doc-head">
+                <span className="row-main"><span className="row-title">{d.name}</span>{d.expiry && <span className="row-sub">{t.rem.due(fmt.date(parseDay(d.expiry)))}</span>}</span>
+                <button className="btn btn-small btn-quiet" onClick={() => { atts.filter((a) => a.entryId === `doc-${d.id}`).forEach((a) => removeFile(a.id)); put({ docs: docs.filter((x) => x.id !== d.id) }) }}>{M.remove}</button>
+              </div>
+              <FileStrip files={atts.filter((a) => a.entryId === `doc-${d.id}`)} onOpen={setView} onAdd={(recs) => addFiles(`doc-${d.id}`, recs)} onRemove={(a) => removeFile(a.id)} />
+            </div>
+          ))}
+          <div className="fields">
+            <label className="field"><span>{M.docName}</span><span className="input"><input value={doc.name} placeholder={M.docPlaceholder} onChange={(e) => setDoc({ ...doc, name: e.target.value })} /></span></label>
+            <label className="field"><span>{M.docExpiry}</span><span className="input"><input type="date" value={doc.expiry} onChange={(e) => setDoc({ ...doc, expiry: e.target.value })} /></span></label>
+          </div>
+          <button className="btn btn-small" disabled={!doc.name.trim()} onClick={addDoc}><Icon name="plus" size={18} />{M.addDoc}</button>
+        </section>
+
+        <section>
+          <h3>{M.recurring}</h3>
+          {!recur.length && <p className="sub">{M.recurringNone}</p>}
+          <ul className="plain-list">
+            {recur.map((r) => (
+              <li key={r.id}>
+                <span className="row-main"><span className="row-title">{t.kind[r.kind]}, {fmt.money(r.amount)}</span><span className="row-sub">{r.every === 'month' ? M.everyMonth : M.everyYear}, {M.next(fmt.date(parseDay(r.next)))}</span></span>
+                <button className="btn btn-small btn-quiet" onClick={() => set({ recur: st.recur.filter((x) => x.id !== r.id) })}>{M.remove}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h3>{M.notebook}</h3>
+          <div className="fields">
+            {Object.entries(M.notes).map(([k, label]) => (
+              <label key={k} className={`field${k === 'other' ? ' field-wide' : ''}`}><span>{label}</span>
+                <span className="input"><input value={info.notes?.[k] || ''} autoComplete="off" onChange={(e) => put({ notes: { ...info.notes, [k]: e.target.value } })} /></span></label>
+            ))}
+          </div>
+        </section>
+      </div>
+      {view && <Viewer file={view} onClose={() => setView(null)} />}
+    </div>
+  )
+}
+
+export function YearSheet({ onClose }) {
+  const { t, fmt, entries, now, car } = useApp()
+  const Y = t.more.yr
+  const [year, setYear] = useState(now.getFullYear())
+  const r = useMemo(() => yearReview(entries, year, now), [entries, year, now])
+  const years = [...new Set(entries.map((e) => e.date.getFullYear()))].sort()
+  useEscape(onClose)
+  const facts = r ? [
+    [Y.dist, `${fmt.int(r.dist)} km`], [Y.fills, fmt.int(r.fills)], [Y.litres, `${fmt.int(r.litres)} l`],
+    r.cons != null && [Y.cons, `${fmt.n1(r.cons)} l/100 km`],
+    r.cheapest && [Y.cheapest, `${r.cheapest.name}, ${fmt.int(r.cheapest.ppl)} Ft/l`],
+    r.priciest && [Y.priciest, `${r.priciest.name}, ${fmt.int(r.priciest.ppl)} Ft/l`],
+    r.best && [Y.bestTank, `${fmt.n1(r.best.cons)} l/100 km, ${fmt.day(r.best.date)}`],
+    r.biggest && [Y.biggest, `${t.kind[r.biggest.kind]}, ${fmt.money(r.biggest.amount)}`],
+    [Y.busiest, `${fmt.monthLong(r.top.key)}, ${fmt.money(r.top.total)}`],
+  ].filter(Boolean) : []
+  return (
+    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet year" role="dialog" aria-modal="true" aria-labelledby="yr-title">
+        <header>
+          <h2 id="yr-title">{Y.title(year)}</h2>
+          <button className="icon-btn" aria-label={t.close} onClick={onClose} autoFocus><Icon name="close" /></button>
+        </header>
+        <p className="sheet-car">{car.make} {car.name}</p>
+        {years.length > 1 && <div className="chips">{years.map((y) => <button key={y} className={`chip${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setYear(y)}>{y}</button>)}</div>}
+        {!r ? <p className="empty">{Y.none}</p> : (
+          <>
+            <div className="year-hero" key={year}>
+              <span className="label">{Y.spent}</span>
+              <p className="fig-hero"><CountUp value={r.total} format={fmt.money} ms={1300} /></p>
+              {r.delta != null && <span className="sub">{Y.vs(`${r.delta > 0 ? '+' : '−'}${Math.abs(Math.round(r.delta * 100))}%`)}</span>}
+            </div>
+            <dl className="facts year-facts" key={`f${year}`}>{facts.map(([k, v], i) => <div key={k} style={{ '--d': `${i * 55}ms` }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Backup, restore and CSV import, shown in Settings.
+export function DataTools() {
+  const { t, st, set, car, atts, addEntries, replaceAll, setToast } = useApp()
+  const M = t.more
+  const zipIn = useRef(null), csvIn = useRef(null)
+  const [pending, setPending] = useState(null)
+  const backup = async () => {
+    const zip = new JSZip()
+    zip.file('garage.json', JSON.stringify({ app: 'garage', version: 1, saved: new Date().toISOString(), state: st, files: atts.map(({ blob, ...meta }) => meta) }))
+    for (const a of atts) zip.file(`files/${a.id}`, a.blob)
+    const blob = await zip.generateAsync({ type: 'blob' })
+    const res = await deliver(`garage-backup-${isoDay(new Date())}.zip`, blob, 'download')
+    setToast(res === 'saved' ? M.backupDone : res === 'failed' ? t.exp.failed : null)
+  }
+  const pickZip = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    try {
+      const zip = await JSZip.loadAsync(f)
+      const data = JSON.parse(await zip.file('garage.json').async('string'))
+      if (data.app !== 'garage') throw new Error('not ours')
+      const files = []
+      for (const meta of data.files || []) {
+        const entry = zip.file(`files/${meta.id}`)
+        if (entry) files.push({ ...meta, blob: new Blob([await entry.async('arraybuffer')], { type: meta.kind === 'pdf' ? 'application/pdf' : 'image/jpeg' }) })
+      }
+      setPending({ kind: 'restore', state: data.state, files, text: M.restoreAsk(Object.values(data.state.added || {}).flat().length, files.length) })
+    } catch { setToast(M.badBackup) }
+  }
+  const pickCsv = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    const rows = parseCsv(await f.text())
+    if (!rows.length) return setToast(M.badCsv)
+    setPending({ kind: 'import', rows, text: M.importAsk(rows.length, `${car.make} ${car.name}`) })
+  }
+  const go = () => {
+    if (pending.kind === 'restore') { replaceAll(pending.state, pending.files); setToast(M.restored) }
+    else { addEntries(pending.rows); setToast(M.imported(pending.rows.length)) }
+    setPending(null)
+  }
+  return (
+    <>
+      <div className="loc-actions">
+        <button className="btn" onClick={backup}><Icon name="download" size={20} />{M.backup}</button>
+        <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>
+        <button className="btn" onClick={() => csvIn.current.click()}>{M.importCsv}</button>
+      </div>
+      <input ref={zipIn} type="file" accept=".zip,application/zip" hidden onChange={pickZip} />
+      <input ref={csvIn} type="file" accept=".csv,text/csv,text/plain" hidden onChange={pickCsv} />
+      {pending && (
+        <div className="confirm" role="alertdialog" aria-live="assertive">
+          <p>{pending.text}</p>
+          <div className="loc-actions">
+            <button className="btn btn-small btn-primary" onClick={go}>{pending.kind === 'restore' ? M.restoreGo : M.importGo}</button>
+            <button className="btn btn-small btn-quiet" onClick={() => setPending(null)}>{M.cancel}</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

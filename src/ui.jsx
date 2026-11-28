@@ -1,0 +1,132 @@
+import { createContext, useContext } from 'react'
+
+export const Ctx = createContext(null)
+export const useApp = () => useContext(Ctx)
+
+const P = {
+  home: <><path d="M4 20V9.5L12 4l8 5.5V20" /><path d="M8 20v-6h8v6M8 17h8" /></>,
+  log: <><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></>,
+  stats: <><path d="M4 20V4M4 20h16" /><path d="M8 16v-4M12 16V8M16 16v-6" /></>,
+  reminders: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  fuel: <><path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11" /><path d="M7 8h5v4H7zM14 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-3-3" /></>,
+  maint: <path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2z M19.5 4.5l-3 3" />,
+  fixed: <><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></>,
+  other: <><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></>,
+  camera: <><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
+  chevron: <path d="M7 10l5 5 5-5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
+  pin: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></>,
+  target: <><circle cx="12" cy="12" r="6" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="1.5" /></>,
+  download: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" />,
+  share: <><path d="M12 15V4M8 7.5l4-4 4 4" /><path d="M7 11H5.5v9.5h13V11H17" /></>,
+  arrow: <path d="M7 17L17 7M9 7h8v8" />,
+  clip: <path d="M19 11.5l-7.2 7.2a4.2 4.2 0 0 1-6-6l7.6-7.6a2.8 2.8 0 0 1 4 4l-7.5 7.5a1.4 1.4 0 0 1-2-2l6.8-6.8" />,
+  doc: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h5" /></>,
+  alert: <><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
+}
+
+export function Icon({ name, size = 22 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {P[name]}
+    </svg>
+  )
+}
+
+export function Segmented({ value, options, onChange, label }) {
+  const i = Math.max(0, options.findIndex(([v]) => v === value))
+  return (
+    <div className="seg" role="radiogroup" aria-label={label} style={{ '--i': i, '--n': options.length }}>
+      <span className="seg-thumb" aria-hidden="true" />
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={(e) => onChange(v, e)}>{text}</button>
+      ))}
+    </div>
+  )
+}
+
+// A generic three-box saloon, drawn as a placeholder until the owner adds a photo.
+// It drives in once when the screen opens; in dark themes the headlight comes on after it stops.
+const Wheel = ({ cx }) => (
+  <g className="wheel">
+    <circle cx={cx} cy="132" r="24" fill="var(--hero-ink)" />
+    <circle cx={cx} cy="132" r="11" fill="var(--hero-b)" fillOpacity=".75" />
+    <path d={`M${cx - 11} 132h22M${cx} 121v22`} stroke="var(--hero-ink)" strokeWidth="3" />
+  </g>
+)
+export function CarArt() {
+  return (
+    <svg className="car-art" viewBox="0 0 400 170" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <ellipse cx="200" cy="150" rx="170" ry="9" className="car-shadow" />
+      <path d="M-40 157h480" className="road" />
+      <g className="car">
+        <path fill="var(--hero-ink)" d="M22 118c0-13 10-19 32-23l52-10c20-22 45-32 80-34h52c30 2 52 14 72 32l42 8c20 4 28 12 28 26v6c0 6-4 9-10 9h-28a31 31 0 0 0-62 0H130a31 31 0 0 0-62 0H32c-7 0-10-4-10-10z" />
+        <path fill="var(--hero-b)" fillOpacity=".85" d="M121 85c16-18 36-25 66-26h9v26zM206 59h31c24 2 42 12 56 26h-87z" />
+        <Wheel cx={99} /><Wheel cx={311} />
+        <path className="lamps" d="M364 104h14M24 108h10" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" />
+      </g>
+    </svg>
+  )
+}
+
+export function EntryRow({ e, thumbs }) {
+  const { t, fmt, fileCount, openEntry, atts } = useApp()
+  const n = fileCount[e.id] || 0
+  const sub = e.type === 'fuel'
+    ? [`${fmt.n1(e.litres)} l`, e.station, !e.full && t.log.partial].filter(Boolean).join(', ')
+    : [e.workshop, e.note, e.odo && `${fmt.int(e.odo)} km`].filter(Boolean).join(', ')
+  return (
+    <li>
+      <button className="row" onClick={() => openEntry(e)}>
+        <span className="row-ico" style={{ '--k': `var(--c-${e.cat})` }}><Icon name={e.cat} size={18} /></span>
+        <span className="row-main">
+          <span className="row-title">{t.kind[e.kind]}{e.tag && <span className="tag">{e.tag}</span>}</span>
+          <span className="row-sub">{fmt.day(e.date)}{sub ? `, ${sub}` : ''}</span>
+        </span>
+        <span className="row-end">
+          <span className="row-amt">{fmt.money(e.amount)}</span>
+          {n > 0 && <span className="row-files"><Icon name="clip" size={14} />{t.entry.fileCount(n)}</span>}
+        </span>
+        {thumbs && n > 0 && (
+          <span className="row-thumbs">
+            {atts.filter((a) => a.entryId === e.id && a.thumb).slice(0, 4).map((a) => <img key={a.id} src={a.thumb} alt="" />)}
+          </span>
+        )}
+      </button>
+    </li>
+  )
+}
+
+export function StatusTag({ status }) {
+  const { t } = useApp()
+  return (
+    <span className={`status status-${status}`}>
+      <Icon name={status === 'ok' ? 'check' : status === 'soon' ? 'clock' : 'alert'} size={14} />
+      {t.rem.status[status]}
+    </span>
+  )
+}
+
+export function remText(r, t, fmt) {
+  const days = r.daysLeft < 0 ? t.rem.overdueDays(-r.daysLeft) : t.rem.inDays(r.daysLeft)
+  if (r.kmLeft == null) return days
+  return `${t.rem.inKm(fmt.int(Math.max(0, r.kmLeft)))} ${t.rem.or} ${days}`
+}
+
+export function CarPicker({ compact }) {
+  const { cars, car, set, t } = useApp()
+  return (
+    <label className={`car-pick${compact ? ' car-pick-compact' : ''}`}>
+      <span className="sr">{t.home.switchCar}</span>
+      <select value={car.id} onChange={(e) => set({ carId: e.target.value })}>
+        {cars.map((c) => <option key={c.id} value={c.id}>{c.make} {c.name}</option>)}
+      </select>
+      <Icon name="chevron" size={18} />
+    </label>
+  )
+}
+
