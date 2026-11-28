@@ -3,7 +3,7 @@ import { aggregate, rangeMonths, forecast, reminders, places, monthKey, CATS } f
 import { remindersIcs } from './tools.js'
 import { deliver } from './export.js'
 import { LegalSheet } from './legal.jsx'
-import { useSeen, useScrolled } from './motion.js'
+import { useSeen, useScrolled, useFold } from './motion.js'
 import { Empty, CalendarView } from './views.jsx'
 import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records } from './statcards.jsx'
 import { MapView } from './geo.jsx'
@@ -65,9 +65,10 @@ export function Stats() {
     if (na !== a) setWin([na, na + n - 1])
   }
   const canIn = months.length > 3, canOut = months.length < all.length
-  const scrolled = useScrolled(160)
+  const scrolled = useScrolled(220, 60)
   const [unfold, setUnfold] = useState(false)
   useEffect(() => { if (!scrolled) setUnfold(false) }, [scrolled])
+  const [foldRef, foldGap] = useFold(scrolled && !unfold)
   const agg = useMemo(() => aggregate(entries, months), [entries, months])
   const fc = useMemo(() => forecast(entries, now), [entries, now])
   const S = t.stats
@@ -130,7 +131,7 @@ export function Stats() {
           <h1>{S.title}</h1>
           <button className="btn btn-small" onClick={openYear}><Icon name="stats" size={18} />{M.yearReview}</button>
         </div>
-        <div className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
+        <div ref={foldRef} className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
           <button className="fold-bar" aria-expanded={unfold} onClick={() => setUnfold(true)}>
             <span><b>{win ? `${fmt.month(months[0])} – ${fmt.month(months[months.length - 1])}` : S.range[range]}</b>{cats.length < CATS.length ? `, ${cats.map((c) => t.cat[c]).join(', ')}` : ''}</span>
             <Icon name="chevron" size={18} />
@@ -153,6 +154,7 @@ export function Stats() {
           </div>
         </div>
       </header>
+      <div className="fold-gap" style={{ height: foldGap }} aria-hidden="true" />
 
       {empty ? <Empty icon="stats" title={S.noData} /> : (
         <>
@@ -356,9 +358,10 @@ export function Log() {
   const [cat, setCat] = useState('all')
   const [view, setView] = useState('list')
   const span = useMemo(() => { const p = entries.filter((e) => e.type === 'fuel' && e.litres > 0 && !e.litresEst).map((e) => e.amount / e.litres); return p.length > 2 ? [Math.min(...p), Math.max(...p)] : null }, [entries])
-  const scrolled = useScrolled(150)
+  const scrolled = useScrolled(220, 60)
   const [unfold, setUnfold] = useState(false)
   useEffect(() => { if (!scrolled) setUnfold(false) }, [scrolled])
+  const [foldRef, foldGap] = useFold(scrolled && !unfold)
   const groups = useMemo(() => {
     const out = []
     for (const e of [...entries].reverse()) {
@@ -377,7 +380,7 @@ export function Log() {
           <h1>{t.log.title}</h1>
           <button className="btn btn-small" onClick={openExport}><Icon name="download" size={18} />{t.exp.open}</button>
         </div>
-        <div className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
+        <div ref={foldRef} className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
           <button className="fold-bar" aria-expanded={unfold} onClick={() => setUnfold(true)}>
             <span><b>{view === 'cal' ? t.cal.month : t.cal.list}</b>, {cat === 'all' ? t.log.all : t.cat[cat]}</span>
             <Icon name="chevron" size={18} />
@@ -393,6 +396,7 @@ export function Log() {
           </div>
         </div>
       </header>
+      <div className="fold-gap" style={{ height: foldGap }} aria-hidden="true" />
       {!groups.length && <Empty icon="log" title={cat === 'all' ? t.cal.emptyTitle : t.log.empty} text={cat === 'all' ? t.cal.emptyText : null} action={cat === 'all' ? t.cal.emptyGo : null} onAction={openNew} />}
       {view === 'cal' && groups.length > 0 && <CalendarView entries={entries} cat={cat} />}
       {view === 'list' && groups.map((g) => (

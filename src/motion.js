@@ -1,6 +1,6 @@
 // Touch and motion helpers shared by the whole app: sheets that close by dragging down, a short
 // vibration on actions, the "row grows into its sheet" opening, and a hook for "has this scrolled into view".
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -90,13 +90,60 @@ export function useSeen() {
   return [ref, seen]
 }
 
-// True after the page has been scrolled past `px`. The phone layouts use it to fold tall sticky headers.
-export function useScrolled(px = 140) {
+// True after the page has been scrolled past `px`, and false again only once it is back above `back`.
+// The gap between the two keeps a header that changes height from flipping back and forth.
+export function useScrolled(px = 140, back = 40) {
   const [past, setPast] = useState(false)
   useEffect(() => {
-    const on = () => setPast((document.scrollingElement?.scrollTop || scrollY) > px)
+    const on = () => { const y = document.scrollingElement?.scrollTop || scrollY; setPast((was) => (was ? y > back : y > px)) }
     addEventListener('scroll', on, { passive: true }); on()
     return () => removeEventListener('scroll', on)
-  }, [px])
+  }, [px, back])
   return past
+}
+
+// A sticky header that folds to one line gives up height, which would pull the page up under the finger
+// and undo the scroll that folded it. This returns a ref for the header and the height to hand back
+// in a spacer right after it, so the page keeps its length whether the header is folded or not.
+export function useFold(folded) {
+  const ref = useRef(null)
+  const full = useRef(0)
+  const [gap, setGap] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (!folded) { full.current = el.offsetHeight; setGap(0) } else setGap(Math.max(0, full.current - el.offsetHeight))
+  }, [folded])
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { if (!el.classList.contains('folded')) full.current = el.offsetHeight })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, gap]
+}
+
+// While a sheet is open, a finger moving on it must never scroll the page behind it. Scrolling inside
+// the sheet works as usual; at its top or bottom edge the movement simply stops there.
+export function installScrollLock() {
+  let y0 = 0, x0 = 0
+  addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX }, { passive: true })
+  addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1 || !e.cancelable) return
+    const layer = e.target.closest?.('.scrim, .viewer')
+    if (!layer) return
+    const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0
+    if (Math.abs(dx) > Math.abs(dy)) return                      // sideways: chip rows, the map, the chart
+    if (e.target.closest('.leaflet-container, .odoplot')) return   // these handle their own gestures
+    for (let el = e.target; el && el !== layer.parentElement; el = el.parentElement) {
+      if (el.scrollHeight <= el.clientHeight + 1) continue
+      const oy = getComputedStyle(el).overflowY
+      if (oy !== 'auto' && oy !== 'scroll') continue
+      const atTop = el.scrollTop <= 0, atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+      if ((dy > 0 && atTop) || (dy < 0 && atEnd)) e.preventDefault()
+      return
+    }
+    e.preventDefault()   // nothing here can scroll, so nothing should
+  }, { passive: false })
 }

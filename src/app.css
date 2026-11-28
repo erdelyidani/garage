@@ -1148,3 +1148,8 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 
 .heat-c.hi { color: #fff; }
 @media (min-width: 700px) { .records ul { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding: var(--s1) 0 var(--s2); } .records li { flex: 1 1 170px; } .rec { width: 100%; height: 100%; } }
+.fold-gap { flex: none; }
+.sheet, .viewer-body { overscroll-behavior: contain; }
+@media (pointer: coarse) { html:has(.scrim), html:has(.scrim) body { overflow: hidden; } }
+/* the header folds and a spacer takes its place in the same frame; the browser must not "correct" the scroll in between */
+.page.stats, .page.log, .page.stats *, .page.log * { overflow-anchor: none; }
