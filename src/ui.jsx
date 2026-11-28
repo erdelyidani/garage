@@ -132,13 +132,14 @@ export function CarPicker({ compact }) {
 }
 
 
-// The Garage mark: the letter G drawn as a wheel seen from the side (tyre, rim, hub), the bar of the G as a spoke.
-// It sits on a tile in the accent colour of the active design. To change the logo, replace the shapes here
-// and the files public/favicon.svg and public/icon-*.png.
+// The Garage mark: the owner's ED monogram (Erdélyi Dániel), redrawn from his earlier logo.
+// Small, as here, it stands alone on a tile in the accent colour of the active design. The app icon
+// (public/icon-*.png) shows the same monogram inside a treaded tyre. To change the logo, replace the
+// shapes here and the files public/favicon.svg and public/icon-*.png.
 export function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><path className="mark" fill="none" strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" d="M37.33 12.82A17.4 17.4 0 1 0 41.4 24H27"/><path className="mark" fill="none" strokeWidth="2.1" strokeLinecap="round" d="M30.28 15.96A10.2 10.2 0 1 0 30.28 32.04"/><circle className="hub" cx="24" cy="24" r="3.9"/></svg>
+      <svg viewBox="0 0 512 512"><g transform="translate(256 256) scale(0.3) translate(-735 -827)"><g transform="translate(210.7 0) skewX(-7.97)" fill="none" strokeWidth="140" strokeLinecap="butt" strokeLinejoin="miter" className="mark"><path d="M585,220 H240 V725 H555 A130,130 0 0 0 685,595 V220 H910 A130,130 0 0 1 1040,350 V1305 A130,130 0 0 1 910,1435 H630"/><path d="M585,1435 H240 V925 H555 A130,130 0 0 1 685,1055 V1338"/></g></g></svg>
     </span>
   )
 }
