@@ -1,7 +1,8 @@
 // Notices on the home screen, the car details sheet, the year in review, and backup / restore / import.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import JSZip from 'jszip'
-import { isoDay, parseDay, reminders } from './data.js'
+import { isoDay, parseDay, reminders, newId } from './data.js'
+import { blobOf } from './files.js'
 import { insights, tyreKm, trueCost, yearReview, nextDate, parseCsv } from './extras.js'
 import { deliver } from './export.js'
 import { useApp, Icon } from './ui.jsx'
@@ -30,7 +31,7 @@ export function Attention() {
         <span className="notice-ico"><Icon name="clock" size={18} /></span>
         <div><b>{M.dueTitle(t.kind[r.kind])}</b><p>{M.dueText(fmt.money(r.amount), fmt.date(parseDay(r.next)))}</p>
           <div className="notice-actions">
-            <button className="btn btn-small btn-primary" onClick={() => { addEntry({ id: `mine-${Date.now()}`, type: 'cost', kind: r.kind, cat: r.cat, date: r.next, amount: r.amount, note: r.note || '' }); advance(r); setToast(M.confirmed) }}>{M.confirm}</button>
+            <button className="btn btn-small btn-primary" onClick={() => { addEntry({ id: newId(), type: 'cost', kind: r.kind, cat: r.cat, date: r.next, amount: r.amount, note: r.note || '' }); advance(r); setToast(M.confirmed) }}>{M.confirm}</button>
             <button className="btn btn-small btn-quiet" onClick={() => advance(r)}>{M.skip}</button>
           </div>
         </div>
@@ -66,7 +67,7 @@ const Money = ({ label, value, onChange, hint }) => (
 )
 
 export function CarSheet({ onClose }) {
-  const { t, fmt, st, set, car, entries, now, atts, addFiles, removeFile, setToast } = useApp()
+  const { t, fmt, st, set, car, entries, now, atts, addFiles, removeFile, setToast, signedIn } = useApp()
   const M = t.more
   const info = st.info?.[car.id] || {}
   const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
@@ -91,7 +92,9 @@ export function CarSheet({ onClose }) {
           <h2 id="car-title">{M.carDetails}</h2>
           <button className="icon-btn" aria-label={t.close} onClick={onClose} autoFocus><Icon name="close" /></button>
         </header>
-        <p className="sheet-car">{car.make} {car.name}, {car.year}</p>
+        <p className="sheet-car">{car.make} {car.name}{car.year ? `, ${car.year}` : ''}</p>
+
+        {signedIn && <CarAdmin onClose={onClose} />}
 
         <section>
           <h3>{M.value}</h3>
@@ -208,14 +211,14 @@ export function YearSheet({ onClose }) {
 
 // Backup, restore and CSV import, shown in Settings.
 export function DataTools() {
-  const { t, st, set, car, atts, addEntries, replaceAll, setToast } = useApp()
+  const { t, st, set, car, atts, addEntries, replaceAll, setToast, signedIn } = useApp()
   const M = t.more
   const zipIn = useRef(null), csvIn = useRef(null)
   const [pending, setPending] = useState(null)
   const backup = async () => {
     const zip = new JSZip()
-    zip.file('garage.json', JSON.stringify({ app: 'garage', version: 1, saved: new Date().toISOString(), state: st, files: atts.map(({ blob, ...meta }) => meta) }))
-    for (const a of atts) zip.file(`files/${a.id}`, a.blob)
+    zip.file('garage.json', JSON.stringify({ app: 'garage', version: 1, saved: new Date().toISOString(), state: st, files: atts.map(({ blob, path, ...meta }) => meta) }))
+    for (const a of atts) { const b = await blobOf(a).catch(() => null); if (b) zip.file(`files/${a.id}`, b) }
     const blob = await zip.generateAsync({ type: 'blob' })
     const res = await deliver(`garage-backup-${isoDay(new Date())}.zip`, blob, 'download')
     setToast(res === 'saved' ? M.backupDone : res === 'failed' ? t.exp.failed : null)
@@ -251,7 +254,7 @@ export function DataTools() {
     <>
       <div className="loc-actions">
         <button className="btn" onClick={backup}><Icon name="download" size={20} />{M.backup}</button>
-        <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>
+        {!signedIn && <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>}
         <button className="btn" onClick={() => csvIn.current.click()}>{M.importCsv}</button>
       </div>
       <input ref={zipIn} type="file" accept=".zip,application/zip" hidden onChange={pickZip} />
@@ -266,5 +269,82 @@ export function DataTools() {
         </div>
       )}
     </>
+  )
+}
+
+const FUELS = ['petrol', 'diesel', 'hybrid', 'lpg', 'electric']
+export function CarForm({ initial, onSave, label }) {
+  const { t } = useApp()
+  const C = t.carForm
+  const [f, setF] = useState({ name: initial?.name || '', make: initial?.make || '', year: initial?.year || '', plate: initial?.plate || '', fuelType: initial?.fuelType || 'petrol', tank: initial?.tank || '', startOdo: initial?.startOdo ?? '' })
+  const [bad, setBad] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const up = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }))
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!f.name.trim()) return setBad(true)
+    setBusy(true)
+    await onSave({ name: f.name.trim(), make: f.make.trim(), year: num(f.year), plate: f.plate.trim().toUpperCase(), fuelType: f.fuelType, tank: num(f.tank) || 50, startOdo: Math.round(num(f.startOdo) || 0) })
+    setBusy(false)
+  }
+  const text = (k, lab, ph, mode) => (
+    <label className={`field${k === 'name' && bad ? ' bad' : ''}`}><span>{lab}</span>
+      <span className="input"><input value={f[k]} placeholder={ph} inputMode={mode} autoComplete="off" onChange={up(k)} />{k === 'tank' && <i>l</i>}{k === 'startOdo' && <i>km</i>}</span>
+      {k === 'name' && bad && <em>{C.needName}</em>}</label>
+  )
+  return (
+    <form className="car-form" onSubmit={submit} noValidate>
+      <div className="fields">
+        {text('make', C.make, C.makePh)}{text('name', C.name, C.namePh)}
+        {text('year', C.year, '2018', 'numeric')}{text('plate', C.plate, 'ABC-123')}
+        <label className="field"><span>{C.fuel}</span>
+          <span className="input input-select"><select value={f.fuelType} onChange={up('fuelType')}>{FUELS.map((x) => <option key={x} value={x}>{C.fuels[x]}</option>)}</select><Icon name="chevron" size={18} /></span></label>
+        {text('tank', C.tank, '50', 'decimal')}
+        {!initial && text('startOdo', C.odo, '120 000', 'numeric')}
+      </div>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{label}</button>
+    </form>
+  )
+}
+
+export function Welcome() {
+  const { t, addCar, setToast, email, signOut } = useApp()
+  const C = t.carForm
+  return (
+    <div className="auth">
+      <div className="auth-card">
+        <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>Garage</div>
+        <h1>{C.welcome}</h1>
+        <p className="sub">{C.welcomeText}</p>
+        <CarForm label={C.add} onSave={async (c) => { if (await addCar(c)) setToast(C.added) }} />
+        <div className="auth-links"><span className="sub">{t.auth.signedInAs(email)}</span><button className="link quiet" onClick={signOut}>{t.auth.signOut}</button></div>
+      </div>
+    </div>
+  )
+}
+
+export function CarAdmin({ onClose }) {
+  const { t, car, updateCar, addCar, deleteCar, setToast } = useApp()
+  const C = t.carForm
+  const [mode, setMode] = useState(null)
+  return (
+    <section>
+      <h3>{C.edit}</h3>
+      <CarForm key={car.id} initial={car} label={C.save} onSave={async (c) => { updateCar(c); setToast(C.saved) }} />
+      <div className="loc-actions">
+        <button className="btn btn-small" onClick={() => setMode(mode === 'add' ? null : 'add')}><Icon name="plus" size={18} />{C.addAnother}</button>
+        <button className="btn btn-small btn-danger" onClick={() => setMode(mode === 'del' ? null : 'del')}>{C.del}</button>
+      </div>
+      {mode === 'add' && <div className="confirm"><CarForm label={C.add} onSave={async (c) => { if (await addCar(c)) { setToast(C.added); onClose() } }} /></div>}
+      {mode === 'del' && (
+        <div className="confirm" role="alertdialog">
+          <p>{C.delAsk(`${car.make} ${car.name}`)}</p>
+          <div className="loc-actions">
+            <button className="btn btn-small btn-danger" onClick={() => { deleteCar(); setToast(C.deleted); onClose() }}>{C.delGo}</button>
+            <button className="btn btn-small btn-quiet" onClick={() => setMode(null)}>{t.more.cancel}</button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

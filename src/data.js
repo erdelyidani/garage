@@ -16,6 +16,8 @@ export const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).pa
 export const isoDay = (d) => `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}`
 export const parseDay = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
 
+export const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)))
+
 export const CATS = ['fuel', 'maint', 'fixed', 'other']
 export const KIND_CAT = {
   oil: 'maint', tyres: 'maint', brakes: 'maint', battery: 'maint', inspection: 'maint', repair: 'maint',
@@ -234,8 +236,7 @@ export function reminders(car, entries, now, docs = []) {
     const start = addMonths(due, -monthsBack)
     out.push({ id, due, daysLeft: days(due), frac: (now - start) / (due - start) })
   }
-  const [iy, im, id] = car.inspectionDue
-  span('inspection', new Date(iy, im, id), 24)
+  if (car.inspectionDue) { const [iy, im, id] = car.inspectionDue; span('inspection', new Date(iy, im, id), 24) }
   const ins = [...entries].reverse().find((e) => e.kind === 'insurance')
   if (ins) span('insurance', addMonths(ins.date, 12), 12)
   const vig = [...entries].reverse().find((e) => e.kind === 'vignette' && e.amount > 20000)

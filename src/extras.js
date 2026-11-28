@@ -1,5 +1,5 @@
 // Calculations behind the convenience features: notices, range, tyres, ownership cost, year review, tags, import.
-import { aggregate, fuelSeries, monthsBetween, places, parseDay, isoDay, KIND_CAT } from './data.js'
+import { aggregate, fuelSeries, monthsBetween, places, parseDay, isoDay, KIND_CAT, newId } from './data.js'
 import { STR } from './i18n.js'
 
 const sumRow = (r) => r.fuel + r.maint + r.fixed + r.other
@@ -126,7 +126,7 @@ export function parseCsv(text) {
     if (!date || !amount) return
     const litres = numLoose(get(c, 'litres')), odo = numLoose(get(c, 'odo'))
     const lat = numLoose(get(c, 'lat')), lng = numLoose(get(c, 'lng'))
-    const base = { id: `imp-${Date.now()}-${i}`, date, amount: Math.round(amount), odo: odo || null, ...(lat && lng ? { loc: { lat, lng, src: 'manual' } } : {}) }
+    const base = { id: newId(), date, amount: Math.round(amount), odo: odo || null, ...(lat && lng ? { loc: { lat, lng, src: 'manual' } } : {}) }
     if (litres && odo) out.push({ ...base, type: 'fuel', kind: 'fuel', cat: 'fuel', litres, full: !/^(no|nem)$/i.test(get(c, 'full')), station: get(c, 'details') })
     else {
       const kind = kinds[get(c, 'type').toLowerCase()] && kinds[get(c, 'type').toLowerCase()] !== 'fuel' ? kinds[get(c, 'type').toLowerCase()] : 'misc'

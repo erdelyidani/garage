@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CATS, isoDay, parseDay } from './data.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { selectEntries, buildCsv, buildPdf, deliver, canShare } from './export.js'
-import { openPdf, renderPage } from './files.js'
+import { openPdf, renderPage, blobOf } from './files.js'
 
 export function ExportSheet({ onClose }) {
   const { t, fmt, st, car, entries, now, setToast, atts } = useApp()
@@ -42,7 +42,7 @@ export function ExportSheet({ onClose }) {
       await new Promise((r) => setTimeout(r, 30))
       const blob = format === 'csv'
         ? buildCsv(rows, { t, lang: st.lang, car })
-        : await buildPdf(rows, { t, fmt, car, from: range.from, to: range.to, cats, theme: st.theme, all: entries, files: withFiles ? files : [], tools: { openPdf, renderPage } })
+        : await buildPdf(rows, { t, fmt, car, from: range.from, to: range.to, cats, theme: st.theme, all: entries, files: withFiles ? files : [], tools: { openPdf, renderPage, blobOf } })
       const name = `${X.file}-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from || 'start'}_${to}.${format}`
       const res = await deliver(name, blob, how)
       if (res === 'saved') { setToast(X.saved); onClose() }

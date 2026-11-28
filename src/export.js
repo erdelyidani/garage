@@ -77,9 +77,9 @@ async function pageImages(files, tools) {
   const out = []
   for (const f of files) {
     try {
-      if (f.kind === 'image') out.push({ f, url: await asDataUrl(f.blob) })
+      if (f.kind === 'image') out.push({ f, url: await asDataUrl(await tools.blobOf(f)) })
       else {
-        const doc = await tools.openPdf(f.blob)
+        const doc = await tools.openPdf(await tools.blobOf(f))
         for (let n = 1; n <= Math.min(doc.numPages, 10); n++) {
           const c = document.createElement('canvas')
           await tools.renderPage(doc, n, 900, c)

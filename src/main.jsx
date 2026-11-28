@@ -2,10 +2,14 @@ import { createRoot } from 'react-dom/client'
 import './tokens.css'
 import './app.css'
 import App from './App.jsx'
+import AuthGate from './auth.jsx'
+import { HOSTED } from './cloud.js'
 
-createRoot(document.getElementById('root')).render(<App />)
+// The hosted app asks you to sign in and keeps your data in your account.
+// Anywhere else (the review preview) it runs on demo data kept in the browser.
+createRoot(document.getElementById('root')).render(HOSTED ? <AuthGate /> : <App />)
 
-// Offline support on the hosted app. The review preview does not allow service workers, so a refusal is expected there.
+// Offline support on the hosted app. The review preview does not allow service workers.
 if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname.endsWith('github.io')) {
   navigator.serviceWorker.register('sw.js').catch(() => {})
 }

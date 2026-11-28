@@ -310,7 +310,7 @@ export function Reminders() {
 }
 
 export function Settings() {
-  const { t, st, set, swap, mode, setToast, resetMine, openExport } = useApp()
+  const { t, st, set, swap, mode, setToast, resetMine, openExport, signedIn, email, signOut } = useApp()
   const S = t.set
   return (
     <div className="page settings">
@@ -340,13 +340,13 @@ export function Settings() {
       </section>
       <section className="card">
         <h2>{S.data}</h2>
-        <p>{S.demoNote}</p>
-        <div className="loc-actions"><button className="btn" onClick={openExport}><Icon name="download" size={20} />{t.exp.title}</button><button className="btn" onClick={() => { resetMine(); setToast(S.resetDone) }}>{S.reset}</button></div>
+        {!signedIn && <p>{S.demoNote}</p>}
+        <div className="loc-actions"><button className="btn" onClick={openExport}><Icon name="download" size={20} />{t.exp.title}</button>{!signedIn && <button className="btn" onClick={() => { resetMine(); setToast(S.resetDone) }}>{S.reset}</button>}</div>
         <DataTools />
         <h3>{S.account}</h3>
-        <p>{S.accountNote}</p>
+        {signedIn ? (<><p>{t.auth.signedInAs(email)}</p><button className="btn" onClick={signOut}>{t.auth.signOut}</button></>) : <p>{S.accountNote}</p>}
         <h3>{S.privacy}</h3>
-        <p>{S.privacyNote}</p>
+        <p>{signedIn ? S.privacyCloud : S.privacyNote}</p>
       </section>
     </div>
   )

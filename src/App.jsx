@@ -8,7 +8,7 @@ import { Stats, Log, Reminders, Settings } from './screens.jsx'
 import { EntrySheet, EntryDetail } from './entries.jsx'
 import * as store from './files.js'
 import { ExportSheet } from './exportui.jsx'
-import { Attention, CarSheet, YearSheet, useRange } from './extras.jsx'
+import { Attention, CarSheet, YearSheet, Welcome, useRange } from './extras.jsx'
 
 const KEY = 'garage.v1'
 const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, recur: [], budget: {}, info: {} }
@@ -19,21 +19,49 @@ function load() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return DEFAULTS }
 }
 
-export default function App() {
-  const [st, setSt] = useState(load)
+export default function App({ cloud }) {
+  const api = cloud?.api
+  const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {} } : load()))
   const [route, setRoute] = useState(fromHash)
   const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState(null)
-  const [atts, setAtts] = useState([])
+  const [atts, setAtts] = useState(cloud ? cloud.files : [])
+  const [myCars, setMyCars] = useState(cloud ? cloud.cars : null)
   const [detailId, setDetailId] = useState(null)
   const [exporting, setExporting] = useState(false)
   const [carOpen, setCarOpen] = useState(false)
   const [yearOpen, setYearOpen] = useState(false)
   const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const now = useMemo(() => new Date(), [])
-  const cars = useMemo(() => loadCars(now), [now])
+  const demoCars = useMemo(() => (cloud ? [] : loadCars(now)), [now])
+  const cars = myCars || demoCars
 
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)) } catch { /* storage unavailable: keep working in memory */ } }, [st])
+  // Demo mode keeps everything in this browser. With an account, only the look is remembered here; the rest lives in the account.
+  useEffect(() => {
+    try {
+      if (!cloud) localStorage.setItem(KEY, JSON.stringify(st))
+      localStorage.setItem('garage.ui', JSON.stringify({ theme: st.theme, mode: st.mode, lang: st.lang }))
+    } catch { /* storage unavailable: keep working in memory */ }
+  }, [st])
+  const guard = (p) => p?.catch?.(() => setToast(STR[st.lang].auth.saveFailed))
+  const firstSync = useRef(true)
+  useEffect(() => {
+    if (!api) return
+    if (firstSync.current) { firstSync.current = false; return }
+    const id = setTimeout(() => guard(api.saveSettings({ theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info })), 900)
+    return () => clearTimeout(id)
+  }, [st.theme, st.mode, st.lang, st.carId, st.budget, st.recur, st.info])
+  useEffect(() => {
+    if (!api) return
+    for (const c of cloud.cars) {
+      if (!c.photoPath) continue
+      api.download(c.photoPath).then((blob) => {
+        const r = new FileReader()
+        r.onload = () => setSt((s) => ({ ...s, photos: { ...s.photos, [c.id]: r.result } }))
+        r.readAsDataURL(blob)
+      }).catch(() => {})
+    }
+  }, [])
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const on = (e) => setSysDark(e.matches)
@@ -54,17 +82,25 @@ export default function App() {
   const car = cars.find((c) => c.id === st.carId) || cars[0]
   // A location or tag set by hand overrides whatever the entry came with.
   const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => (e.id in st.locs || e.id in st.tags ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag } : e))
-  const entries = useMemo(() => entriesOf(car), [car, st.added, st.locs, st.tags])
-  const setTag = (id, tag) => setSt((s) => ({ ...s, tags: { ...s.tags, [id]: tag } }))
+  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags])
+  // With an account, a change to an entry is written to the entry itself.
+  const patchEntry = (id, patch) => {
+    const cur = Object.values(st.added).flat().find((e) => e.id === id)
+    if (!cur) return
+    const next = { ...cur, ...patch }
+    setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((e) => (e.id === id ? next : e))])) }))
+    guard(api.updateEntry(next))
+  }
+  const setTag = (id, tag) => (api ? patchEntry(id, { tag: tag || undefined }) : setSt((s) => ({ ...s, tags: { ...s.tags, [id]: tag } })))
   const addRecur = (r) => setSt((s) => ({ ...s, recur: [...(s.recur || []), r] }))
-  const addEntries = (rows) => setSt((s) => ({ ...s, added: { ...s.added, [car.id]: [...(s.added[car.id] || []), ...rows] } }))
+  const addEntries = (rows) => { setSt((s) => ({ ...s, added: { ...s.added, [car.id]: [...(s.added[car.id] || []), ...rows] } })); if (api) guard(api.insertEntries(car.id, rows)) }
   const replaceAll = (state, files) => {
     atts.forEach((a) => store.remove(a.id))
     files.forEach(store.put)
     setAtts(files)
     setSt({ ...DEFAULTS, ...state })
   }
-  const setLoc = (id, loc) => setSt((s) => ({ ...s, locs: { ...s.locs, [id]: loc } }))
+  const setLoc = (id, loc) => (api ? patchEntry(id, { loc: loc || undefined }) : setSt((s) => ({ ...s, locs: { ...s.locs, [id]: loc } })))
   const t = STR[st.lang]
   const fmt = useMemo(() => makeFmt(st.lang), [st.lang])
   const set = (patch) => setSt((s) => ({ ...s, ...patch }))
@@ -84,19 +120,23 @@ export default function App() {
     const tr = vt(() => set(patch))
     if (tr) tr.finished.finally(() => el.classList.remove('vt-theme')); else el.classList.remove('vt-theme')
   }
-  useEffect(() => { store.listAll().then((all) => setAtts(all || [])) }, [])
+  useEffect(() => { if (!cloud) store.listAll().then((all) => setAtts(all || [])) }, [])
   const addFiles = (entryId, recs) => {
     const linked = recs.map((r) => ({ ...r, entryId }))
-    linked.forEach(store.put)
+    if (api) linked.forEach((r) => { r.path = `${api.user.id}/${r.id}`; guard(api.uploadFile(r, car.id)) })
+    else linked.forEach(store.put)
     setAtts((a) => [...a, ...linked])
   }
-  const removeFile = (id) => { store.remove(id); setAtts((a) => a.filter((x) => x.id !== id)) }
+  const dropFiles = (list) => { if (!list.length) return; if (api) guard(api.deleteFiles(list)); else list.forEach((a) => store.remove(a.id)) }
+  const removeFile = (id) => { dropFiles(atts.filter((x) => x.id === id)); setAtts((a) => a.filter((x) => x.id !== id)) }
   const addEntry = (e, files) => {
     setSt((s) => ({ ...s, added: { ...s.added, [car.id]: [...(s.added[car.id] || []), e] } }))
+    if (api) guard(api.insertEntries(car.id, [e]))
     if (files?.length) addFiles(e.id, files)
   }
   const removeEntry = (id) => {
-    atts.filter((a) => a.entryId === id).forEach((a) => store.remove(a.id))
+    dropFiles(atts.filter((a) => a.entryId === id))
+    if (api) guard(api.deleteEntry(id))
     setAtts((a) => a.filter((x) => x.entryId !== id))
     setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.filter((e) => e.id !== id)])) }))
   }
@@ -106,12 +146,26 @@ export default function App() {
     setAtts((a) => a.filter((x) => !ids.has(x.entryId)))
     set({ added: {}, locs: {}, tags: {} })
   }
+  const setPhoto = (dataUrl) => { set({ photos: { ...st.photos, [car.id]: dataUrl } }); if (api) guard(api.setCarPhoto(car.id, dataUrl)) }
+  const addCar = async (fields) => {
+    try { const c = await api.addCar(fields); setMyCars((list) => [...list, c]); set({ carId: c.id }); return true }
+    catch { setToast(STR[st.lang].auth.saveFailed); return false }
+  }
+  const updateCar = (fields) => { setMyCars((list) => list.map((c) => (c.id === car.id ? { ...c, ...fields } : c))); guard(api.updateCar(car.id, { ...car, ...fields })) }
+  const deleteCar = () => {
+    const id = car.id
+    guard(api.deleteCar(id, atts.filter((a) => a.carId === id || (st.added[id] || []).some((e) => e.id === a.entryId))))
+    setMyCars((list) => list.filter((c) => c.id !== id))
+    setSt((s) => { const { [id]: _gone, ...added } = s.added; return { ...s, added, carId: null } })
+  }
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true) }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), signedIn: !!api, email: api?.user?.email, signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
+
+  if (!car) return <Ctx.Provider value={ctx}><Welcome /><div className="toast-wrap" aria-live="polite">{toast && <div className="toast">{toast}</div>}</div></Ctx.Provider>
 
   return (
     <Ctx.Provider value={ctx}>
@@ -128,7 +182,7 @@ export default function App() {
             ))}
           </nav>
           <button className="btn btn-primary side-add" onClick={() => setSheet(true)}><Icon name="plus" size={22} /><span>{t.addFillUp}</span></button>
-          <p className="demo-badge">{t.demoBadge}</p>
+          {!api && <p className="demo-badge">{t.demoBadge}</p>}
         </aside>
         <main className={`main main-${route}`}><Screen /></main>
         <nav className="tabs" aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
@@ -152,7 +206,7 @@ export default function App() {
 }
 
 function Home() {
-  const { t, fmt, car, entries, now, st, set, go, openCar, openYear } = useApp()
+  const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear } = useApp()
   const fileRef = useRef(null)
   const range = useRange()
   const photo = st.photos[car.id]
@@ -183,7 +237,7 @@ function Home() {
       const c = document.createElement('canvas')
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-      set({ photos: { ...st.photos, [car.id]: c.toDataURL('image/jpeg', 0.82) } })
+      setPhoto(c.toDataURL('image/jpeg', 0.82))
       URL.revokeObjectURL(img.src)
     }
     img.src = URL.createObjectURL(f)
@@ -201,7 +255,7 @@ function Home() {
         </div>
         <div className="hero-id">
           <h1>{car.make} {car.name}</h1>
-          <p><span>{car.year}</span><span className="plate">{car.plate}</span></p>
+          <p>{car.year && <span>{car.year}</span>}{car.plate && <span className="plate">{car.plate}</span>}</p>
           <div className="hero-actions">
             <button className="btn btn-small" onClick={openCar}><Icon name="settings" size={18} />{t.more.carDetails}</button>
             <button className="btn btn-small" onClick={openYear}><Icon name="stats" size={18} />{t.more.yearReview}</button>

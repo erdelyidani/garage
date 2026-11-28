@@ -9,6 +9,16 @@ import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs'
 // context (installed app, sandboxed preview) without needing a separate worker file.
 globalThis.pdfjsWorker = pdfWorker
 
+import { newId } from './data.js'
+
+// Files stored in the cloud are fetched the first time they are opened, then kept for the visit.
+let downloader = null
+export const setDownloader = (fn) => { downloader = fn }
+export async function blobOf(a) {
+  if (!a.blob && a.path && downloader) a.blob = await downloader(a.path)
+  return a.blob
+}
+
 export const MAX_BYTES = 15 * 1024 * 1024
 const mem = new Map()
 let dbp
@@ -71,7 +81,7 @@ export async function prepare(file) {
   const isImg = file.type.startsWith('image/')
   if (!isPdf && !isImg) return { error: 'type', name: file.name }
   if (file.size > MAX_BYTES) return { error: 'size', name: file.name }
-  const rec = { id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: file.name, kind: isPdf ? 'pdf' : 'image', added: Date.now() }
+  const rec = { id: newId(), name: file.name, kind: isPdf ? 'pdf' : 'image', added: Date.now() }
   if (isImg) {
     // Read where the photo was taken before it is re-encoded: scaling it down drops that information.
     try { const g = await readGps(file); if (g && Number.isFinite(g.latitude) && Number.isFinite(g.longitude)) rec.gps = { lat: g.latitude, lng: g.longitude } } catch { /* no location in this photo */ }

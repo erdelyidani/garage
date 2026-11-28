@@ -1,7 +1,7 @@
 // Adding an entry, looking at one, and its photos and PDFs.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { mergeEntries, fuelSeries, isoDay, KIND_CAT } from './data.js'
-import { prepare, openPdf, renderPage } from './files.js'
+import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId } from './data.js'
+import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
 import { nextDate } from './extras.js'
@@ -74,11 +74,11 @@ export function Viewer({ file, onClose }) {
   useEscape(onClose)
   useEffect(() => {
     let dead = false, obj
-    if (file.kind === 'image') { obj = URL.createObjectURL(file.blob); setUrl(obj) }
+    if (file.kind === 'image') { blobOf(file).then((b) => { if (!dead && b) { obj = URL.createObjectURL(b); setUrl(obj) } }).catch(() => {}) }
     else {
       (async () => {
         try {
-          const doc = await openPdf(file.blob)
+          const doc = await openPdf(await blobOf(file))
           if (dead) return
           const pages = Math.min(doc.numPages, 30)
           setPdf({ state: 'ok', pages })
@@ -147,7 +147,7 @@ export function EntrySheet({ onClose }) {
     total: total == null || total <= 0 ? F.errTotal : null,
   } : { total: total == null || total <= 0 ? E.errAmount : null }
   const ok = !Object.values(err).some(Boolean)
-  const id = useRef(`mine-${Date.now()}`).current
+  const id = useRef(newId()).current
   const draft = !ok ? null : type === 'fuel'
     ? { id, type, kind: 'fuel', cat: 'fuel', date: f.date, odo, litres, amount: Math.round(total), full: f.full, station: f.station.trim() }
     : type === 'service'
@@ -162,7 +162,7 @@ export function EntrySheet({ onClose }) {
     e.preventDefault(); setTried(true)
     if (!ok) return
     addEntry({ ...draft, ...(loc ? { loc } : {}), ...(tag.trim() ? { tag: tag.trim() } : {}) }, files)
-    if (type === 'cost' && repeat !== 'none') addRecur({ id: `r-${Date.now()}`, carId: car.id, kind: draft.kind, cat: draft.cat, amount: draft.amount, note: draft.note, every: repeat, next: nextDate(draft.date, repeat) })
+    if (type === 'cost' && repeat !== 'none') addRecur({ id: newId(), carId: car.id, kind: draft.kind, cat: draft.cat, amount: draft.amount, note: draft.note, every: repeat, next: nextDate(draft.date, repeat) })
     setToast(type === 'fuel' ? F.saved : E.saved)
     onClose()
   }
