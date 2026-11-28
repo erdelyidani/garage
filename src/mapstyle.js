@@ -7,7 +7,7 @@ let base = null
 const loadBase = () => (base ||= fetch(STYLE_URL).then((r) => { if (!r.ok) throw new Error('style'); return r.json() }).catch((e) => { base = null; throw e }))
 
 const rgb = (hex) => { const h = hex.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) }
-const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return `rgb(${x.map((v, i) => Math.round(v * t + y[i] * (1 - t))).join(',')})` }
+const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('')}` }
 
 export function palette(el) {
   const cs = getComputedStyle(el)
@@ -17,7 +17,7 @@ export function palette(el) {
   return {
     land, land2: mix(ink, land, 0.03), green: mix(v('--c-other'), land, dark ? 0.1 : 0.08), water: mix(accent, land, dark ? 0.22 : 0.14),
     building: mix(ink, land, dark ? 0.07 : 0.05),
-    road: dark ? mix(ink, land, 0.13) : paper, major: dark ? mix(ink, land, 0.24) : paper, motor: mix(accent, dark ? mix(ink, land, 0.24) : paper, dark ? 0.3 : 0.2),
+    road: dark ? mix(ink, land, 0.12) : paper, major: dark ? mix(ink, land, 0.22) : paper, motor: mix(accent, dark ? mix(ink, land, 0.22) : paper, dark ? 0.28 : 0.16),
     casing: mix(ink, land, dark ? 0.02 : 0.13), rail: mix(ink, land, 0.2), boundary: mix(ink, land, 0.35),
     label: mix(ink, land, 0.8), label2: mix(ink, land, 0.55), waterLabel: mix(accent, ink, 0.5),
   }
@@ -39,7 +39,8 @@ export async function themedStyle(el) {
       if (sl === 'waterway' || sl === 'water') p['line-color'] = C.water
       else if (sl === 'boundary') { p['line-color'] = C.boundary; p['line-opacity'] = 0.6 }
       else if (sl === 'transportation') {
-        p['line-color'] = /rail|transit/.test(key) ? C.rail : /casing/.test(id) ? C.casing : /motorway|trunk/.test(key) ? C.motor : /primary|secondary|major/.test(key) ? C.major : C.road
+        // the layer's own name says what kind of road it draws; its filter lists other classes too, so it is not consulted
+        p['line-color'] = /rail|transit/.test(id) ? C.rail : /casing/.test(id) ? C.casing : /motorway|trunk/.test(id) ? C.motor : /primary|secondary|major/.test(id) ? C.major : C.road
       } else p['line-color'] = C.casing
     } else if (l.type === 'symbol') {
       if (sl === 'poi' || sl === 'aerodrome_label' || /shield|poi|oneway|airport|housenumber/.test(id)) { lay.visibility = 'none'; continue }
