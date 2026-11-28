@@ -9,10 +9,11 @@ import { Stats, Log, Reminders, Settings } from './screens.jsx'
 import { EntrySheet, EntryDetail } from './entries.jsx'
 import * as store from './files.js'
 import { ExportSheet } from './exportui.jsx'
+import { OdoSheet } from './odo.jsx'
 import { Attention, CarSheet, YearSheet, Welcome, useRange } from './extras.jsx'
 
 const KEY = 'garage.v1'
-const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, recur: [], budget: {}, info: {} }
+const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, odos: {}, recur: [], budget: {}, info: {} }
 const ROUTES = { home: 'home', log: 'log', stats: 'stats', reminders: 'reminders', settings: 'prefs' }
 const fromHash = () => Object.keys(ROUTES).find((k) => ROUTES[k] === location.hash.slice(1)) || 'home'
 
@@ -22,7 +23,7 @@ function load() {
 
 export default function App({ cloud }) {
   const api = cloud?.api
-  const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {} } : load()))
+  const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {}, odos: {} } : load()))
   const [route, setRoute] = useState(fromHash)
   const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState(null)
@@ -32,6 +33,7 @@ export default function App({ cloud }) {
   const [exporting, setExporting] = useState(false)
   const [carOpen, setCarOpen] = useState(false)
   const [yearOpen, setYearOpen] = useState(false)
+  const [odoOpen, setOdoOpen] = useState(false)
   const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const now = useMemo(() => new Date(), [])
   const demoCars = useMemo(() => (cloud ? [] : loadCars(now)), [now])
@@ -84,8 +86,9 @@ export default function App({ cloud }) {
 
   const car = cars.find((c) => c.id === st.carId) || cars[0]
   // A location or tag set by hand overrides whatever the entry came with.
-  const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => (e.id in st.locs || e.id in st.tags ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag } : e))
-  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags])
+  const odos = st.odos || {}
+  const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => (e.id in st.locs || e.id in st.tags || e.id in odos ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag, odo: e.id in odos ? odos[e.id] : e.odo } : e))
+  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags, st.odos])
   // With an account, a change to an entry is written to the entry itself.
   const patchEntry = (id, patch) => {
     const cur = Object.values(st.added).flat().find((e) => e.id === id)
@@ -93,6 +96,14 @@ export default function App({ cloud }) {
     const next = { ...cur, ...patch }
     setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((e) => (e.id === id ? next : e))])) }))
     guard(api.updateEntry(next))
+  }
+  // Corrected odometer readings, several at once. With an account they are written to the entries themselves.
+  const setOdos = (map) => {
+    if (!api) return setSt((s) => ({ ...s, odos: { ...(s.odos || {}), ...map } }))
+    const next = Object.values(st.added).flat().filter((e) => e.id in map).map((e) => ({ ...e, odo: map[e.id] }))
+    const byId = new Map(next.map((e) => [e.id, e]))
+    setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((e) => byId.get(e.id) || e)])) }))
+    next.forEach((e) => guard(api.updateEntry(e)))
   }
   const setTag = (id, tag) => (api ? patchEntry(id, { tag: tag || undefined }) : setSt((s) => ({ ...s, tags: { ...s.tags, [id]: tag } })))
   const addRecur = (r) => setSt((s) => ({ ...s, recur: [...(s.recur || []), r] }))
@@ -195,7 +206,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openOdo: () => setOdoOpen(true), setOdos, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -227,10 +238,11 @@ export default function App({ cloud }) {
             </button>
           ))}
         </nav>
-        {!sheet && !detail && !exporting && !carOpen && !yearOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
+        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
         {sheet && <EntrySheet onClose={() => setSheet(false)} />}
         {carOpen && <CarSheet onClose={() => setCarOpen(false)} />}
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
+        {odoOpen && <OdoSheet onClose={() => setOdoOpen(false)} />}
         {exporting && <ExportSheet onClose={() => setExporting(false)} />}
         {detail && <EntryDetail entry={detail} onClose={() => setDetailId(null)} />}
         {pending > 0 && <div className="pending" role="status"><Icon name="clock" size={16} />{t.auth.waiting(pending)}</div>}
@@ -241,6 +253,7 @@ export default function App({ cloud }) {
 }
 
 function Home() {
+  const { openOdo } = useApp()
   const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear } = useApp()
   const fileRef = useRef(null)
   const range = useRange()
@@ -311,6 +324,7 @@ function Home() {
           <div className="odo">
             <Odometer value={data.rem.odo} label={`${t.home.odometer}: ${fmt.int(data.rem.odo)} km`} />
             <span className="odo-unit">km</span>
+            <button className="icon-btn odo-edit" aria-label={t.odo.edit} title={t.odo.edit} onClick={openOdo}><Icon name="edit" size={18} /></button>
           </div>
           <span className="sub">{t.home.thisMonthKm(fmt.int(data.monthKm))}</span>
           {range != null && <span className="range"><Icon name="fuel" size={16} />{t.more.range(fmt.int(range))}</span>}

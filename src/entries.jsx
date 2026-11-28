@@ -1,6 +1,6 @@
 // Adding an entry, looking at one, and its photos and PDFs.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId } from './data.js'
+import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId, parseDay } from './data.js'
 import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
@@ -123,7 +123,7 @@ function TagField({ value, onChange }) {
 }
 
 export function EntrySheet({ onClose }) {
-  const { t, fmt, car, entries, now, addEntry, addRecur, setToast } = useApp()
+  const { t, fmt, car, entries, now, addEntry, addRecur, setToast, openOdo } = useApp()
   const M = t.more
   const F = t.fuel, E = t.entry
   const fs = useMemo(() => entries.filter((e) => e.type === 'fuel'), [entries])
@@ -178,8 +178,17 @@ export function EntrySheet({ onClose }) {
   const total = paid != null && rate ? paid * rate : cur === 'HUF' ? paid : null
   const origNote = cur !== 'HUF' && paid ? `${f.total.trim()} ${cur}` : ''
   const withOrig = (n) => [n, origNote].filter(Boolean).join(', ')
+  // A reading has to fit between the ones logged before and after its date, so past fill-ups can be added.
+  const day = f.date ? +parseDay(f.date) : +now
+  const before = Math.max(car.startOdo || 0, ...entries.filter((e) => e.odo > 0 && +e.date < day).map((e) => e.odo))
+  const afterAll = entries.filter((e) => e.odo > 0 && +e.date > day).map((e) => e.odo)
+  const after = afterAll.length ? Math.min(...afterAll) : null
+  const loose = after != null && before >= after   // the log itself is out of order here, so it cannot set limits
+  const odoErr = odo == null || odo <= 0 ? F.errOdoMin(fmt.int(before))
+    : loose ? null
+      : odo < before || (after != null && odo > after) ? (after != null ? F.errOdoRange(fmt.int(before), fmt.int(after)) : F.errOdoMin(fmt.int(before))) : null
   const err = type === 'fuel' ? {
-    odo: odo == null || odo <= lastOdo ? F.errOdo(fmt.int(lastOdo)) : null,
+    odo: odoErr,
     litres: litres == null || litres <= 0 ? F.errLitres : litres > car.tank * 1.05 ? F.errTank(car.tank) : null,
     total: paid == null || paid <= 0 ? F.errTotal : total == null ? E.rateMissing : null,
   } : { total: paid == null || paid <= 0 ? E.errAmount : total == null ? E.rateMissing : null }
@@ -237,7 +246,7 @@ export function EntrySheet({ onClose }) {
           <h2 id="sheet-title">{E.title}</h2>
           <button type="button" className="icon-btn" aria-label={t.close} onClick={onClose}><Icon name="close" /></button>
         </header>
-        <p className="sheet-car">{car.make} {car.name}, {F.lastOdo(fmt.int(lastOdo))}</p>
+        <p className="sheet-car">{car.make} {car.name}, {F.lastOdo(fmt.int(lastOdo))} <button type="button" className="link inline" onClick={() => { onClose(); openOdo() }}>{F.fixOdo}</button></p>
         <Segmented label={E.title} value={type} onChange={(v) => { setType(v); setTried(false) }} options={Object.entries(E.types)} />
 
         {CAN_SCAN && (
