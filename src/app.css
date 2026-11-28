@@ -1189,3 +1189,15 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 .head-row { flex-wrap: wrap; gap: var(--s2) var(--s3); }
 .head-row h1, .page-head h1 { overflow-wrap: anywhere; min-width: 0; }
 @media (max-width: 359.98px) { .page-head h1 { font-size: 26px; } .sheet > header h2 { font-size: 20px; } }
+
+/* Documents: a form with its own save button, and a closing row on the car sheet that says changes are kept. */
+.doc-form { display: grid; gap: var(--s3); }
+.doc-actions { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.doc-btns { display: flex; flex-shrink: 0; }
+.doc-head .row-main { min-width: 0; }
+.doc-fresh { animation: doc-in .9s ease-out; }
+@keyframes doc-in { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 2px transparent; } }
+.sheet-done { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding-top: var(--s4); border-top: 1px solid var(--line); }
+.sheet-done .sub { display: inline-flex; align-items: center; gap: var(--s2); margin: 0; }
+@media (prefers-reduced-motion: reduce) { .doc-fresh { animation: none; } }
+.doc-head .row-sub { white-space: normal; overflow: visible; }

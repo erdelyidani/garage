@@ -123,35 +123,53 @@ export function PlanPanel() {
 
 // Registration, insurance policy, green card and the like, with expiry dates that feed the reminders.
 export function DocsPanel() {
-  const { t, fmt, st, set, car, atts, addFiles, removeFile } = useApp()
+  const { t, fmt, st, set, car, atts, addFiles, removeFile, setToast } = useApp()
   const M = t.more
   const info = st.info?.[car.id] || {}
   const docs = info.docs || []
   const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
-  const [doc, setDoc] = useState({ name: '', expiry: '' })
+  const blank = { id: null, name: '', expiry: '' }
+  // The form is open when there is nothing yet; otherwise it opens from a button, for a new document or to change one.
+  const [doc, setDoc] = useState(docs.length ? null : blank)
+  const [fresh, setFresh] = useState(null)
   const [view, setView] = useState(null)
-  const addDoc = () => {
-    if (!doc.name.trim()) return
-    put({ docs: [...docs, { id: Date.now().toString(36), name: doc.name.trim(), expiry: doc.expiry }] })
-    setDoc({ name: '', expiry: '' })
+  const save = () => {
+    const name = doc.name.trim()
+    if (!name) return
+    const id = doc.id || Date.now().toString(36)
+    put({ docs: doc.id ? docs.map((d) => (d.id === id ? { ...d, name, expiry: doc.expiry } : d)) : [...docs, { id, name, expiry: doc.expiry }] })
+    setDoc(null); setFresh(id); setToast(M.docSaved(name))
   }
+  const drop = (d) => { atts.filter((a) => a.entryId === `doc-${d.id}`).forEach((a) => removeFile(a.id)); put({ docs: docs.filter((x) => x.id !== d.id) }); if (doc?.id === d.id) setDoc(null); setToast(M.docRemoved) }
+  const form = doc && (
+    <form className="doc-form" onSubmit={(e) => { e.preventDefault(); save() }}>
+      <div className="fields">
+        <label className="field"><span>{M.docName}</span><span className="input"><input value={doc.name} placeholder={M.docPlaceholder} autoFocus={docs.length > 0} onChange={(e) => setDoc({ ...doc, name: e.target.value })} /></span></label>
+        <label className="field"><span>{M.docExpiry}</span><span className="input"><input type="date" value={doc.expiry} onChange={(e) => setDoc({ ...doc, expiry: e.target.value })} /></span></label>
+      </div>
+      <div className="doc-actions">
+        {(docs.length > 0 || doc.id) && <button type="button" className="btn btn-small btn-quiet" onClick={() => setDoc(null)}>{t.fuel.cancel}</button>}
+        <button type="submit" className="btn btn-small btn-primary" disabled={!doc.name.trim()}><Icon name="check" size={18} />{M.saveDoc}</button>
+      </div>
+    </form>
+  )
   return (
     <>
       <p className="sub">{M.docsHint}</p>
-      {docs.map((d) => (
-        <div key={d.id} className="doc">
+      {docs.map((d) => (doc?.id === d.id ? <div key={d.id} className="doc">{form}</div> : (
+        <div key={d.id} className={`doc${fresh === d.id ? ' doc-fresh' : ''}`}>
           <div className="doc-head">
             <span className="row-main"><span className="row-title">{d.name}</span>{d.expiry && <span className="row-sub">{t.rem.due(fmt.date(parseDay(d.expiry)))}</span>}</span>
-            <button className="btn btn-small btn-quiet" onClick={() => { atts.filter((a) => a.entryId === `doc-${d.id}`).forEach((a) => removeFile(a.id)); put({ docs: docs.filter((x) => x.id !== d.id) }) }}>{M.remove}</button>
+            <span className="doc-btns">
+              <button className="btn btn-small btn-quiet" onClick={() => setDoc({ id: d.id, name: d.name, expiry: d.expiry || '' })}>{t.entry.edit}</button>
+              <button className="btn btn-small btn-quiet" onClick={() => drop(d)}>{M.remove}</button>
+            </span>
           </div>
           <FileStrip files={atts.filter((a) => a.entryId === `doc-${d.id}`)} onOpen={setView} onAdd={(recs) => addFiles(`doc-${d.id}`, recs)} onRemove={(a) => removeFile(a.id)} />
         </div>
-      ))}
-      <div className="fields">
-        <label className="field"><span>{M.docName}</span><span className="input"><input value={doc.name} placeholder={M.docPlaceholder} onChange={(e) => setDoc({ ...doc, name: e.target.value })} /></span></label>
-        <label className="field"><span>{M.docExpiry}</span><span className="input"><input type="date" value={doc.expiry} onChange={(e) => setDoc({ ...doc, expiry: e.target.value })} /></span></label>
-      </div>
-      <button className="btn btn-small" disabled={!doc.name.trim()} onClick={addDoc}><Icon name="plus" size={18} />{M.addDoc}</button>
+      )))}
+      {doc && !doc.id && form}
+      {!doc && <button className="btn btn-small" onClick={() => setDoc(blank)}><Icon name="plus" size={18} />{M.addDoc}</button>}
       {view && <Viewer file={view} onClose={() => setView(null)} />}
     </>
   )

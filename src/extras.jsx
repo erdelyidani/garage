@@ -196,6 +196,10 @@ export function CarSheet({ onClose }) {
           </div>
         </section>}
         </div>
+        <div className="sheet-done">
+          <span className="sub"><Icon name="check" size={14} />{M.autoSaved}</span>
+          <button className="btn btn-primary" onClick={onClose}>{M.done}</button>
+        </div>
       </div>
       {view && <Viewer file={view} onClose={() => setView(null)} />}
     </div>
