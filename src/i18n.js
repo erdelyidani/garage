@@ -22,6 +22,8 @@ export const STR = {
       photoHint: 'Placeholder drawing. Add a photo of your car.',
     },
     fuel: {
+      odoPhoto: 'Read the odometer from a photo', odoRead: (v) => `Read ${v} km from the photo. Check it.`, odoUnsure: (v) => `Not sure. The photo shows: ${v}. Type the reading.`, odoNone: 'No reading found in the photo. Type it in.',
+      stationHere: 'Find the station I am at', locating: 'Looking for the station here…', stationFound: (n, m) => `${n}, ${m} m from you`,
       title: 'New fill-up',
       date: 'Date',
       odometer: 'Odometer',
@@ -48,6 +50,7 @@ export const STR = {
       needFull: 'Shown after the next full tank',
     },
     entry: {
+      moreDetails: 'Tag, photos and place',
       updated: 'Changes saved', editTitle: 'Edit entry', saveChanges: 'Save changes', saveAnyway: 'Save anyway', edit: 'Edit', estimated: 'estimated', route: 'Directions',
       dupWarn: (d) => `An entry of the same kind with the same amount is already logged on ${d}. Save it only if this is a second one.`,
       title: 'New entry',
@@ -154,7 +157,23 @@ export const STR = {
       bookGone: 'This service book is not available. The link may have been turned off.', bookCount: (n) => (n === 1 ? '1 maintenance entry' : `${n} maintenance entries`),
       bookEmpty: 'No maintenance has been logged yet.', bookFoot: 'Recorded by the owner in Garage. Shown as entered.', addedBy: 'Added by',
     },
+    trip: {
+      open: 'Trip cost', title: 'What a trip costs', fromLog: 'Consumption and price come from your log; change them if this trip is different.', noCons: 'No measured consumption yet, so enter one.',
+      fuel: 'Fuel', cost: 'Fuel cost', each: 'Per person', distance: 'Distance', people: 'People sharing', cons: 'Consumption', price: 'Fuel price',
+      both: 'There and back', bothHint: 'Doubles the distance.', total: (km) => `${km} km in total`,
+      full: (m, k) => `With maintenance, insurance and other running costs (${k} Ft/km over the last 12 months): about ${m}.`,
+    },
+    plan: {
+      title: 'Maintenance plan', edit: 'Edit plan', help: 'Jobs that come round by distance or time. When one is found in your log, the next date is worked out from it.',
+      items: { brakefluid: 'Brake fluid', airfilter: 'Air filter', fuelfilter: 'Fuel filter', cabinfilter: 'Cabin filter', gearoil: 'Gearbox oil', coolant: 'Coolant' },
+      every: (v) => `Every ${v}`, months: (n) => (n % 12 === 0 ? (n === 12 ? '1 year' : `${n / 12} years`) : `${n} months`), monthsLabel: 'Months', noInterval: 'no interval set',
+      last: (d, km) => `Last done ${d}${km ? `, ${km}` : ''}.`, show: 'Show', noRecord: 'Not found in the log.', doneNow: 'Done today', lastDone: 'Last done',
+      due: (v) => `Next: ${v}`, overKm: (v) => `${v} km over`, off: 'Switched off', turnOff: 'Switch off', turnOn: 'Switch on',
+      note: 'The intervals are common starting values, not the factory schedule of your exact model. Check them against the service booklet and change them here.',
+    },
     more: {
+      tyreBrand: 'Make and size', tyreTread: 'Tread depth', tyreAge: (y) => `${y} years old.`, tyreOld: 'Tyres are usually replaced after about six years, whatever the tread.', tyreLow: (mm) => `Tread is under ${mm} mm, time to replace.`,
+      confirmAll: (n) => `Add all ${n} due costs`, confirmedAll: (n) => `${n} costs added`,
       favStations: 'Stations you use most', stationPrices: 'Price by station', cheapest: 'cheapest', stationSaving: (n, m) => `Filling up only at ${n} would have saved about ${m} over these fill-ups.`,
       carDetails: 'Car details', yearReview: 'Year in review',
       range: (v) => `About ${v} km of range left, estimated from your last full tank`,
@@ -178,7 +197,7 @@ export const STR = {
       trips: 'Trips and tags', tripsNote: 'Entries you tagged, added up.', tripsEmpty: 'Tag an entry as Holiday or Work to see what a trip cost.',
       tco: 'True cost of ownership', tcoPerYear: 'per year', tcoNote: (d, r) => `${d} in lost value plus ${r} in running costs over the last 12 months.`,
       tcoEmpty: 'Add the purchase price and today\'s value in Car details to see what the car really costs.',
-      yr: {
+      yr: { asImage: 'Share as a picture',
         title: (y) => `${y} in review`, spent: 'Spent in total', dist: 'Driven', fills: 'Fill-ups', litres: 'Fuel burned', cons: 'Average consumption',
         cheapest: 'Cheapest station', priciest: 'Priciest station', biggest: 'Biggest single cost', bestTank: 'Best tank', busiest: 'Most expensive month',
         vs: (p) => `${p} vs the year before`, none: 'Not enough entries this year yet.',
@@ -221,6 +240,8 @@ export const STR = {
       del: 'Delete this car', delAsk: (n) => `Delete ${n} with all its entries and files? This cannot be undone.`, delGo: 'Delete car', deleted: 'Car deleted',
     },
     stats: {
+      keepTitle: 'Keep or sell', keepUnit: 'on repairs, last 12 months', keepValue: 'Estimated value now', keepShare: (p) => `${p}% of its value`,
+      keepNote: (p, v) => `Repairs and maintenance in the last 12 months came to ${p}% of what the car is worth now (${v}).`, keepNoValue: 'Add the car\'s estimated value to compare it with what repairs cost.',
       zoom: 'Zoom in time', earlier: 'Earlier', later: 'Later', consEst: 'Values marked ≈ in the log use litres estimated from monthly average prices.',
       title: 'Statistics',
       range: { '6m': '6 months', '12m': '12 months', ytd: 'This year', all: 'All time' },
@@ -266,6 +287,7 @@ export const STR = {
     },
     log: { title: 'Log', all: 'All', empty: 'Nothing logged in this category yet.', partial: 'partial', added: 'added on this device' },
     rem: {
+      'tyres-winter': 'Change to winter tyres', 'tyres-summer': 'Change to summer tyres',
       toCal: 'Add to calendar', calNote: 'Add to calendar saves the due dates as calendar events with alerts two weeks and one day before.',
       title: 'Reminders',
       daysUnit: 'days',
@@ -277,7 +299,6 @@ export const STR = {
       oil: 'Oil change', inspection: 'Technical inspection', insurance: 'Insurance renewal', vignette: 'Vignette expiry',
       every: (km, mo) => `Every ${km} km or ${mo} months`,
       due: (d) => `Due ${d}`,
-      note: 'Editing reminders and notifications come in a later build step.',
     },
     set: {
       estimates: 'Estimates', estLitres: 'Estimate litres for old fill-ups', estLitresHint: 'Fill-ups logged with only the amount get litres worked out from that month\'s average pump price in Hungary (source: NAV). They are marked ≈ and nothing is changed in the log itself.',
@@ -329,6 +350,8 @@ export const STR = {
       photoHint: 'Helykitöltő rajz. Adj hozzá fotót az autódról.',
     },
     fuel: {
+      odoPhoto: 'Óraállás beolvasása fotóról', odoRead: (v) => `${v} km a fotó alapján. Ellenőrizd.`, odoUnsure: (v) => `Nem biztos. A fotón ez látszik: ${v}. Írd be az állást.`, odoNone: 'Nem találtam óraállást a fotón. Írd be kézzel.',
+      stationHere: 'Annak a kútnak a keresése, ahol állok', locating: 'Keresem az itteni kutat…', stationFound: (n, m) => `${n}, ${m} m-re tőled`,
       title: 'Új tankolás',
       date: 'Dátum',
       odometer: 'Kilométeróra',
@@ -355,6 +378,7 @@ export const STR = {
       needFull: 'A következő tele tank után látszik',
     },
     entry: {
+      moreDetails: 'Címke, fotók és helyszín',
       updated: 'Módosítás elmentve', editTitle: 'Bejegyzés szerkesztése', saveChanges: 'Módosítás mentése', saveAnyway: 'Mentés mégis', edit: 'Szerkesztés', estimated: 'becsült', route: 'Útvonal',
       dupWarn: (d) => `Ugyanilyen típusú, ugyanekkora összegű bejegyzés már szerepel ezen a napon: ${d}. Csak akkor mentsd, ha ez egy második.`,
       title: 'Új bejegyzés',
@@ -461,7 +485,23 @@ export const STR = {
       bookGone: 'Ez a szervizkönyv nem érhető el. Lehet, hogy a linket kikapcsolták.', bookCount: (n) => `${n} karbantartási bejegyzés`,
       bookEmpty: 'Még nincs rögzített karbantartás.', bookFoot: 'A tulajdonos rögzítette a Garage-ban. Úgy látható, ahogy bekerült.', addedBy: 'Rögzítette',
     },
+    trip: {
+      open: 'Útiköltség', title: 'Mennyibe kerül egy út', fromLog: 'A fogyasztás és az ár a naplódból jön; írd át, ha ez az út más.', noCons: 'Még nincs mért fogyasztás, add meg kézzel.',
+      fuel: 'Üzemanyag', cost: 'Üzemanyagköltség', each: 'Fejenként', distance: 'Távolság', people: 'Hányan osztoztok', cons: 'Fogyasztás', price: 'Üzemanyagár',
+      both: 'Oda-vissza', bothHint: 'Megduplázza a távolságot.', total: (km) => `Összesen ${km} km`,
+      full: (m, k) => `Karbantartással, biztosítással és egyéb fenntartási költséggel együtt (${k} Ft/km az elmúlt 12 hónapban): nagyjából ${m}.`,
+    },
+    plan: {
+      title: 'Karbantartási terv', edit: 'Terv szerkesztése', help: 'Kilométer vagy idő szerint visszatérő munkák. Ha valamelyik szerepel a naplódban, abból számolja a következő időpontot.',
+      items: { brakefluid: 'Fékfolyadék', airfilter: 'Levegőszűrő', fuelfilter: 'Üzemanyagszűrő', cabinfilter: 'Pollenszűrő', gearoil: 'Váltóolaj', coolant: 'Hűtőfolyadék' },
+      every: (v) => `Gyakoriság: ${v}`, months: (n) => (n % 12 === 0 ? `${n / 12} év` : `${n} hónap`), monthsLabel: 'Hónap', noInterval: 'nincs megadva',
+      last: (d, km) => `Utoljára: ${d}${km ? `, ${km}` : ''}.`, show: 'Megnézem', noRecord: 'Nincs nyoma a naplóban.', doneNow: 'Ma megvolt', lastDone: 'Utoljára elvégezve',
+      due: (v) => `Következő: ${v}`, overKm: (v) => `${v} km-rel túllépve`, off: 'Kikapcsolva', turnOff: 'Kikapcsolás', turnOn: 'Bekapcsolás',
+      note: 'Az intervallumok általános kiinduló értékek, nem a pontos típusod gyári előírásai. Vesd össze a szervizkönyvvel, és itt írd át.',
+    },
     more: {
+      tyreBrand: 'Márka és méret', tyreTread: 'Profilmélység', tyreAge: (y) => `${y} éves.`, tyreOld: 'A gumikat nagyjából hat év után a profiltól függetlenül cserélni szokták.', tyreLow: (mm) => `A profil ${mm} mm alatt van, ideje cserélni.`,
+      confirmAll: (n) => `Mind a ${n} esedékes költség rögzítése`, confirmedAll: (n) => `${n} költség rögzítve`,
       favStations: 'Leggyakoribb kútjaid', stationPrices: 'Ár kutanként', cheapest: 'legolcsóbb', stationSaving: (n, m) => `Ha csak itt tankoltál volna: ${n}, nagyjából ${m} maradt volna meg ezeken a tankolásokon.`,
       carDetails: 'Az autó adatai', yearReview: 'Éves összefoglaló',
       range: (v) => `Nagyjából ${v} km hatótáv van hátra, az utolsó tele tank alapján becsülve`,
@@ -485,7 +525,7 @@ export const STR = {
       trips: 'Utak és címkék', tripsNote: 'A felcímkézett bejegyzések összesítve.', tripsEmpty: 'Címkézz fel egy bejegyzést Nyaralás vagy Munka címkével, és látod, mibe került egy út.',
       tco: 'Valódi fenntartási költség', tcoPerYear: 'évente', tcoNote: (d, r) => `${d} értékvesztés és ${r} üzemeltetési költség az elmúlt 12 hónapban.`,
       tcoEmpty: 'Add meg a vételárat és a mai értéket az autó adatainál, és látod, mennyibe kerül valójában az autó.',
-      yr: {
+      yr: { asImage: 'Megosztás képként',
         title: (y) => `${y} összefoglalója`, spent: 'Összes költés', dist: 'Megtett út', fills: 'Tankolás', litres: 'Elégetett üzemanyag', cons: 'Átlagfogyasztás',
         cheapest: 'Legolcsóbb kút', priciest: 'Legdrágább kút', biggest: 'Legnagyobb egyszeri költség', bestTank: 'Legjobb tank', busiest: 'Legdrágább hónap',
         vs: (p) => `${p} az előző évhez képest`, none: 'Idén még nincs elég bejegyzés.',
@@ -528,6 +568,8 @@ export const STR = {
       del: 'Autó törlése', delAsk: (n) => `Törlöd ezt: ${n}, minden bejegyzésével és fájljával együtt? Ez nem vonható vissza.`, delGo: 'Autó törlése', deleted: 'Autó törölve',
     },
     stats: {
+      keepTitle: 'Megtartani vagy eladni', keepUnit: 'javításra az elmúlt 12 hónapban', keepValue: 'Becsült érték most', keepShare: (p) => `az érték ${p}%-a`,
+      keepNote: (p, v) => `A javítás és karbantartás az elmúlt 12 hónapban az autó mostani értékének ${p}%-át tette ki (${v}).`, keepNoValue: 'Add meg az autó becsült értékét, hogy össze lehessen vetni a javítási költségekkel.',
       zoom: 'Nagyítás időben', earlier: 'Korábbi', later: 'Későbbi', consEst: 'A naplóban ≈ jellel jelölt értékek havi átlagárakból becsült literrel számolnak.',
       title: 'Statisztika',
       range: { '6m': '6 hónap', '12m': '12 hónap', ytd: 'Idén', all: 'Összes' },
@@ -573,6 +615,7 @@ export const STR = {
     },
     log: { title: 'Napló', all: 'Mind', empty: 'Ebben a kategóriában még nincs bejegyzés.', partial: 'résztankolás', added: 'ezen az eszközön rögzítve' },
     rem: {
+      'tyres-winter': 'Csere téli gumira', 'tyres-summer': 'Csere nyári gumira',
       toCal: 'Naptárba', calNote: 'A Naptárba gomb a határidőket naptáreseményként menti, két héttel és egy nappal előtte figyelmeztetéssel.',
       title: 'Emlékeztetők',
       daysUnit: 'nap',

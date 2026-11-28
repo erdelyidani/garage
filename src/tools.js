@@ -147,7 +147,7 @@ export function remindersIcs(list, car, t) {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Garage//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
   for (const r of list) {
     if (!(r.due instanceof Date) || Number.isNaN(+r.due)) continue
-    const title = `${car.make} ${car.name}: ${r.title || t.rem[r.id]}`
+    const title = `${car.make} ${car.name}: ${r.title || (r.plan ? t.plan.items[r.plan] : t.rem[r.id])}`
     lines.push('BEGIN:VEVENT', `UID:garage-${car.id}-${r.id}@garage`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d(r.due)}`,
       `DTEND;VALUE=DATE:${d(new Date(r.due.getFullYear(), r.due.getMonth(), r.due.getDate() + 1))}`, `SUMMARY:${esc(title)}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title)}`, 'TRIGGER:-P14D', 'END:VALARM',

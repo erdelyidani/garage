@@ -223,7 +223,52 @@ export function forecast(entries, now) {
   return { months, actual, projected, lastCum, yearEnd: c, soFar: actual[m], hasLast: l > 0, year: y }
 }
 
-export function reminders(car, entries, now, docs = []) {
+// A maintenance plan: jobs that come round by distance, by time, or both. The intervals are common
+// starting values, not a factory schedule for one exact model, and each can be changed or switched off.
+// `match` finds the job in the notes of the log, in English or Hungarian.
+export const PLAN = [
+  { id: 'brakefluid', km: null, months: 24, match: /fékfolyadék|brake ?fluid/i },
+  { id: 'airfilter', km: 80000, months: 48, match: /levegőszűrő|légszűrő|air ?filter/i },
+  { id: 'fuelfilter', km: 60000, months: 48, match: /üzemanyagszűrő|gázolajszűrő|fuel ?filter/i },
+  { id: 'cabinfilter', km: 30000, months: 24, match: /pollenszűrő|utastér ?szűrő|cabin ?filter|pollen ?filter/i },
+  { id: 'gearoil', km: 60000, months: null, match: /váltó ?olaj|gear(box)? ?oil|transmission (oil|fluid)/i },
+  { id: 'coolant', km: null, months: 60, match: /hűtőfolyadék|fagyálló|coolant|antifreeze/i },
+]
+export function servicePlan(car, entries, now, over = {}) {
+  const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
+  const odoAt = (date) => { let o = null; for (const e of entries) { if (e.odo > 0 && e.date <= date) o = Math.max(o || 0, e.odo) } return o }
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return PLAN.map((p) => {
+    const o = over[p.id] || {}
+    const km = o.km !== undefined ? o.km : p.km, months = o.months !== undefined ? o.months : p.months
+    const hit = [...entries].reverse().find((e) => e.type === 'service' && p.match.test(`${e.note || ''} ${e.workshop || ''}`))
+    const manual = o.done ? { date: parseDay(o.done.date), odo: o.done.odo } : null
+    const last = manual && (!hit || manual.date > hit.date) ? manual : hit ? { date: hit.date, odo: hit.odo > 0 ? hit.odo : odoAt(hit.date), entry: hit } : null
+    const item = { id: `plan-${p.id}`, plan: p.id, km: km || null, months: months || null, off: !!o.off, last, status: 'unknown', frac: 0 }
+    if (!last || item.off || (!item.km && !item.months)) return item
+    const fr = []
+    if (item.km && last.odo) { item.kmLeft = last.odo + item.km - odo; fr.push((odo - last.odo) / item.km) }
+    if (item.months) { item.due = addMonths(last.date, item.months); item.daysLeft = Math.round((item.due - today) / 864e5); fr.push((now - last.date) / (item.due - last.date)) }
+    if (!fr.length) return item
+    item.frac = Math.min(1.05, Math.max(0, ...fr))
+    item.status = (item.daysLeft != null && item.daysLeft < 0) || (item.kmLeft != null && item.kmLeft < 0) ? 'overdue' : item.frac > 0.85 ? 'soon' : 'ok'
+    return item
+  })
+}
+
+// When to change between summer and winter tyres: winter from 1 November, summer from 15 April.
+export function tyreSeason(tyres, now) {
+  const sw = [...(tyres?.swaps || [])].sort((a, b) => a.odo - b.odo)
+  const on = sw.length ? sw[sw.length - 1].to : null
+  if (!on) return null
+  const y = now.getFullYear(), m = now.getMonth()
+  const winterTime = m >= 9 || m <= 2   // October to March
+  if (on === 'summer' && winterTime) return { to: 'winter', due: new Date(m <= 2 ? y - 1 : y, 10, 1) }
+  if (on === 'winter' && !winterTime) return { to: 'summer', due: new Date(y, 3, 15) }
+  return null
+}
+
+export function reminders(car, entries, now, docs = [], extra = {}) {
   const fs = entries.filter((e) => e.type === 'fuel' && e.odo > 0)
   const odo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
@@ -251,11 +296,14 @@ export function reminders(car, entries, now, docs = []) {
     const due = parseDay(d.expiry)
     out.push({ id: `doc-${d.id}`, title: d.name, due, daysLeft: days(due), frac: (now - addMonths(due, -12)) / (due - addMonths(due, -12)) })
   }
+  const ts = tyreSeason(extra.tyres, now)
+  if (ts) { const start = addMonths(ts.due, -1); out.push({ id: `tyres-${ts.to}`, due: ts.due, daysLeft: days(ts.due), frac: (now - start) / (ts.due - start) }) }
+  const planned = extra.plan === false ? [] : servicePlan(car, entries, now, extra.plan || {}).filter((p) => p.status !== 'unknown' && p.due)
   for (const r of out) {
     r.frac = Math.min(1.05, Math.max(0, r.frac))
     r.status = r.daysLeft < 0 || (r.kmLeft != null && r.kmLeft < 0) ? 'overdue' : r.frac > 0.85 ? 'soon' : 'ok'
   }
-  return { odo, list: out.sort((a, b) => b.frac - a.frac) }
+  return { odo, list: [...out, ...planned].sort((a, b) => b.frac - a.frac) }
 }
 
 // Fill-ups grouped by place (about 100 m), for the map.

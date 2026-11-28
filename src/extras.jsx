@@ -10,6 +10,8 @@ import { duplicates } from './data.js'
 import { deliver } from './export.js'
 import { useApp, Icon, BrandMark } from './ui.jsx'
 import { SharePanel } from './share.jsx'
+import { DocsPanel, yearCard } from './more.jsx'
+import { canShare } from './export.js'
 import { FileStrip, Viewer } from './entries.jsx'
 import { CountUp } from './charts.jsx'
 
@@ -29,6 +31,13 @@ export function Attention() {
   const ins = useMemo(() => insights(car, entries, now, st), [car, entries, now, st.budget, st.recur])
   const advance = (r) => set({ recur: st.recur.map((x) => (x.id === r.id ? { ...x, next: nextDate(x.next, x.every) } : x)) })
   const items = []
+  const confirmAll = () => {
+    for (const r of ins.due) addEntry({ id: newId(), type: 'cost', kind: r.kind, cat: r.cat, date: r.next, amount: r.amount, note: r.note || '' })
+    const ids = new Set(ins.due.map((r) => r.id))
+    set({ recur: st.recur.map((x) => (ids.has(x.id) ? { ...x, next: nextDate(x.next, x.every) } : x)) })
+    setToast(M.confirmedAll(ins.due.length))
+  }
+  if (ins.due.length > 1) items.push(<li key="all" className="notice-all"><button className="btn btn-small btn-primary" onClick={confirmAll}>{M.confirmAll(ins.due.length)}</button></li>)
   for (const r of ins.due) {
     items.push(
       <li key={r.id} className="notice">
@@ -82,7 +91,11 @@ export function CarSheet({ onClose }) {
   const ty = tyreKm(info.tyres, odo)
   const tco = trueCost({ ...info, price: num(info.price), value: num(info.value) }, entries, now)
   const recur = (st.recur || []).filter((r) => r.carId === car.id)
-  const swap = (to) => { put({ tyres: { swaps: [...(info.tyres?.swaps || []), { to, date: isoDay(now), odo }] } }); setToast(M.swapped) }
+  const swap = (to) => { put({ tyres: { ...info.tyres, swaps: [...(info.tyres?.swaps || []), { to, date: isoDay(now), odo }] } }); setToast(M.swapped) }
+  const sets = info.tyres?.sets || {}
+  const setTyre = (k, patch) => put({ tyres: { ...info.tyres, sets: { ...sets, [k]: { ...sets[k], ...patch } } } })
+  // A DOT code ends in week and year of manufacture (WWYY). Tyres age out even when the tread is fine.
+  const tyreAge = (dot) => { const m = /^(\d{2})(\d{2})$/.exec(String(dot || '').trim()); if (!m || +m[1] < 1 || +m[1] > 53) return null; return (now - new Date(2000 + +m[2], 0, 1 + (+m[1] - 1) * 7)) / (365.25 * 864e5) }
   const docs = info.docs || []
   const addDoc = () => {
     if (!doc.name.trim()) return
@@ -125,25 +138,25 @@ export function CarSheet({ onClose }) {
             ))}
           </ul>
           <p className="sub">{ty.last ? M.lastSwap(fmt.date(parseDay(ty.last.date))) : M.tyreNone}</p>
+          {['summer', 'winter'].map((k) => {
+            const s = sets[k] || {}, age = tyreAge(s.dot), tread = num(s.tread), low = tread != null && tread < (k === 'winter' ? 4 : 3)
+            return (
+              <div key={k} className="tyre-set">
+                <b>{M[k]}</b>
+                <div className="fields">
+                  <label className="field"><span>{M.tyreBrand}</span><span className="input"><input value={s.brand || ''} autoComplete="off" placeholder="205/55 R16" onChange={(e) => setTyre(k, { brand: e.target.value })} /></span></label>
+                  <label className="field"><span>DOT</span><span className="input"><input inputMode="numeric" maxLength={4} value={s.dot || ''} placeholder="2321" onChange={(e) => setTyre(k, { dot: e.target.value.replace(/\D/g, '') })} /></span></label>
+                  <label className="field"><span>{M.tyreTread}</span><span className="input"><input inputMode="decimal" value={s.tread || ''} placeholder="6,5" onChange={(e) => setTyre(k, { tread: e.target.value })} /><i>mm</i></span></label>
+                </div>
+                {(age != null || low) && <p className={`sub${low || age > 6 ? ' tyre-warn' : ''}`}>{[age != null && M.tyreAge(fmt.n1(age)), age > 6 && M.tyreOld, low && M.tyreLow(k === 'winter' ? 4 : 3)].filter(Boolean).join(' ')}</p>}
+              </div>
+            )
+          })}
         </section>
 
         <section>
           <h3>{M.docs}</h3>
-          <p className="sub">{M.docsHint}</p>
-          {docs.map((d) => (
-            <div key={d.id} className="doc">
-              <div className="doc-head">
-                <span className="row-main"><span className="row-title">{d.name}</span>{d.expiry && <span className="row-sub">{t.rem.due(fmt.date(parseDay(d.expiry)))}</span>}</span>
-                <button className="btn btn-small btn-quiet" onClick={() => { atts.filter((a) => a.entryId === `doc-${d.id}`).forEach((a) => removeFile(a.id)); put({ docs: docs.filter((x) => x.id !== d.id) }) }}>{M.remove}</button>
-              </div>
-              <FileStrip files={atts.filter((a) => a.entryId === `doc-${d.id}`)} onOpen={setView} onAdd={(recs) => addFiles(`doc-${d.id}`, recs)} onRemove={(a) => removeFile(a.id)} />
-            </div>
-          ))}
-          <div className="fields">
-            <label className="field"><span>{M.docName}</span><span className="input"><input value={doc.name} placeholder={M.docPlaceholder} onChange={(e) => setDoc({ ...doc, name: e.target.value })} /></span></label>
-            <label className="field"><span>{M.docExpiry}</span><span className="input"><input type="date" value={doc.expiry} onChange={(e) => setDoc({ ...doc, expiry: e.target.value })} /></span></label>
-          </div>
-          <button className="btn btn-small" disabled={!doc.name.trim()} onClick={addDoc}><Icon name="plus" size={18} />{M.addDoc}</button>
+          <DocsPanel />
         </section>
 
         <section>
@@ -181,6 +194,8 @@ export function YearSheet({ onClose }) {
   const r = useMemo(() => yearReview(entries, year, now), [entries, year, now])
   const years = [...new Set(entries.map((e) => e.date.getFullYear()))].sort()
   useEscape(onClose)
+  const { setToast, st } = useApp()
+  const [card, setCard] = useState(null)
   const facts = r ? [
     [Y.dist, `${fmt.int(r.dist)} km`], [Y.fills, fmt.int(r.fills)], [Y.litres, `${fmt.int(r.litres)} l`],
     r.cons != null && [Y.cons, `${fmt.n1(r.cons)} l/100 km`],
@@ -190,6 +205,16 @@ export function YearSheet({ onClose }) {
     r.biggest && [Y.biggest, `${t.kind[r.biggest.kind]}, ${fmt.money(r.biggest.amount)}`],
     [Y.busiest, `${fmt.monthLong(r.top.key)}, ${fmt.money(r.top.total)}`],
   ].filter(Boolean) : []
+  // The picture is drawn ahead of the tap so that sharing can start straight from it.
+  useEffect(() => {
+    setCard(null)
+    if (!r) return
+    let live = true
+    yearCard({ title: Y.title(year), car: `${car.make} ${car.name}`, total: fmt.money(r.total), delta: r.delta != null ? Y.vs(`${r.delta > 0 ? '+' : '−'}${Math.abs(Math.round(r.delta * 100))}%`) : '', facts, brand: 'Garage' })
+      .then((b) => live && setCard(b)).catch(() => {})
+    return () => { live = false }
+  }, [year, r, st.theme, st.lang])
+  const shareCard = () => deliver(`garage-${year}.png`, card, canShare() ? 'share' : 'download').then((res) => res === 'failed' && setToast(t.exp.failed))
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet year" role="dialog" aria-modal="true" aria-labelledby="yr-title">
@@ -207,6 +232,7 @@ export function YearSheet({ onClose }) {
               {r.delta != null && <span className="sub">{Y.vs(`${r.delta > 0 ? '+' : '−'}${Math.abs(Math.round(r.delta * 100))}%`)}</span>}
             </div>
             <dl className="facts year-facts" key={`f${year}`}>{facts.map(([k, v], i) => <div key={k} style={{ '--d': `${i * 55}ms` }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <button className="btn" disabled={!card} onClick={shareCard}><Icon name="share" size={18} />{Y.asImage}</button>
           </>
         )}
       </div>

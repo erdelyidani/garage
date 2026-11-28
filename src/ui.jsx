@@ -114,7 +114,10 @@ export function StatusTag({ status }) {
   )
 }
 
+export const remTitle = (r, t) => r.title || (r.plan ? t.plan.items[r.plan] : t.rem[r.id])
+
 export function remText(r, t, fmt) {
+  if (r.daysLeft == null) return r.kmLeft != null ? t.rem.inKm(fmt.int(Math.max(0, r.kmLeft))) : ''
   const days = r.daysLeft < 0 ? t.rem.overdueDays(-r.daysLeft) : t.rem.inDays(r.daysLeft)
   if (r.kmLeft == null) return days
   return `${t.rem.inKm(fmt.int(Math.max(0, r.kmLeft)))} ${t.rem.or} ${days}`

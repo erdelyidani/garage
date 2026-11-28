@@ -5,8 +5,8 @@ import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
 import { LocEditor } from './geo.jsx'
 import { nextDate } from './extras.js'
-import { CAN_SCAN, readReceipt, CURRENCIES } from './ocr.js'
-import { rateToHuf } from './places.js'
+import { CAN_SCAN, readReceipt, readOdometer, CURRENCIES } from './ocr.js'
+import { rateToHuf, fuelNear, CAN_SEARCH } from './places.js'
 
 const SERVICE_KINDS = ['oil', 'tyres', 'brakes', 'battery', 'inspection', 'repair']
 const COST_KINDS = ['insurance', 'tax', 'vignette', 'parking', 'wash']
@@ -141,6 +141,38 @@ export function EntrySheet({ onClose, initial }) {
   const [loc, setLoc] = useState(initial?.loc || null)
   const [tag, setTag] = useState(initial?.tag || '')
   const [dupOk, setDupOk] = useState(false)
+  // Standing at the pump: the nearest fuel station is filled in from the phone's position.
+  const [here, setHere] = useState(null)   // null, 'ask', 'busy', 'none', or the station found
+  const locate = () => {
+    if (!navigator.geolocation) return setHere('none')
+    setHere('busy')
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      const at = { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) }
+      const near = await fuelNear(at).catch(() => [])
+      const s = near.find((x) => x.dist <= 0.3)
+      if (!s) { setHere('none'); setLoc((l) => l || { ...at, src: 'here' }); return }
+      setHere(s); setF((x) => (x.station ? x : { ...x, station: s.label })); setLoc((l) => l || { lat: s.lat, lng: s.lng, src: 'here' })
+    }, () => setHere('none'), { timeout: 8000, maximumAge: 60000 })
+  }
+  useEffect(() => {
+    if (initial || !CAN_SEARCH) return
+    setHere('ask')
+    // Only looks by itself when the phone already allows this app to use the position.
+    navigator.permissions?.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') locate() }).catch(() => {})
+  }, [])
+  const [odoRead, setOdoRead] = useState(null)   // { busy } while reading, then { note }
+  const odoIn = useRef(null)
+  const onOdoPhoto = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = ''
+    if (!file) return
+    setOdoRead({ busy: true })
+    try {
+      const r = await readOdometer(file, lastOdo)
+      if (r.value) { setF((x) => ({ ...x, odo: String(r.value) })); setOdoRead({ note: F.odoRead(fmt.int(r.value)), ok: true }) }
+      else setOdoRead({ note: r.seen.length ? F.odoUnsure(r.seen.slice(0, 3).map((v) => fmt.int(v)).join(', ')) : F.odoNone })
+    } catch { setOdoRead({ note: F.odoNone }) }
+  }
+
   const [repeat, setRepeat] = useState('none')
   const [cur, setCur] = useState('HUF')
   const [rate, setRate] = useState(1)   // forints per unit of the chosen currency; null while unknown
@@ -296,7 +328,21 @@ export function EntrySheet({ onClose, initial }) {
             {Field({ k: 'litres', label: F.litres, unit: 'l', mode: 'decimal', ph: initial?.litresEst ? `≈ ${fmt.n1(initial.litres)}` : '42,5', optional: !!initial })}
             {Field({ k: 'total', label: F.total, unit: 'Ft', ph: '26 000' })}
             {dateField}
+            {CAN_SCAN && !initial && (
+              <div className="field-wide odo-photo">
+                <button type="button" className="chip" disabled={odoRead?.busy} onClick={() => odoIn.current.click()}><Icon name="camera" size={16} />{odoRead?.busy ? E.scanStart : F.odoPhoto}</button>
+                {odoRead?.note && <span className={`sub${odoRead.ok ? ' ok' : ''}`} role="status">{odoRead.note}</span>}
+                <input ref={odoIn} type="file" accept="image/*" capture="environment" hidden onChange={onOdoPhoto} />
+              </div>
+            )}
             {Field({ k: 'station', label: F.station, mode: 'text', wide: true, optional: true })}
+            {here && here !== 'none' && !initial && (
+              <div className="field-wide here">
+                {here === 'ask' && <button type="button" className="chip" onClick={locate}><Icon name="target" size={16} />{F.stationHere}</button>}
+                {here === 'busy' && <span className="sub">{F.locating}</span>}
+                {here?.label && <span className="sub ok" role="status"><Icon name="check" size={16} />{F.stationFound(here.label, Math.round(here.dist * 1000))}</span>}
+              </div>
+            )}
             {favs.some((x) => x.name !== f.station) && (
               <div className="chips field-wide favs" role="group" aria-label={M.favStations}>
                 {favs.filter((x) => x.name !== f.station).map((x) => (
@@ -325,10 +371,17 @@ export function EntrySheet({ onClose, initial }) {
             {Field({ k: 'note', label: E.notes, mode: 'text', wide: true, optional: true })}
             {!initial && <div className="field field-wide"><span>{M.repeat}</span><Segmented label={M.repeat} value={repeat} onChange={setRepeat} options={Object.entries(M.repeats)} /></div>}
           </>)}
-          <TagField value={tag} onChange={setTag} />
+          {initial && <TagField value={tag} onChange={setTag} />}
         </div>
 
-        {!initial && <section className="sheet-files">
+        {initial ? (
+          <LocEditor loc={loc} onChange={setLoc} fuel={type === 'fuel'} near={lastFuel?.loc}
+            onPlace={(p) => setF((x) => (type === 'fuel' ? { ...x, station: p.label } : type === 'service' ? { ...x, workshop: x.workshop || p.label } : x))} />
+        ) : (
+          <details className="more-details" open={files.length > 0 || undefined}>
+            <summary><Icon name="chevron" size={18} />{E.moreDetails}{(files.length > 0 || loc || tag) && <span className="sub">{[files.length > 0 && E.fileCount(files.length), loc && t.loc.title, tag].filter(Boolean).join(', ')}</span>}</summary>
+            <div className="fields"><TagField value={tag} onChange={setTag} /></div>
+        <section className="sheet-files">
           <h3>{E.files}</h3>
           <FileStrip files={files} onOpen={setView}
             onAdd={(recs) => {
@@ -337,10 +390,13 @@ export function EntrySheet({ onClose, initial }) {
               if (g && !loc) { setLoc({ ...g, src: 'photo' }); setToast(t.loc.photoFound) }
             }} onRemove={(a) => setFiles((x) => x.filter((y) => y.id !== a.id))} />
           <p className="sub">{E.filesHint}</p>
-        </section>}
+        </section>
 
         <LocEditor loc={loc} onChange={setLoc} fuel={type === 'fuel'} near={lastFuel?.loc}
           onPlace={(p) => setF((x) => (type === 'fuel' ? { ...x, station: p.label } : type === 'service' ? { ...x, workshop: x.workshop || p.label } : x))} />
+
+          </details>
+        )}
 
         {twin && dupOk && <p className="odo-warn" role="alert"><Icon name="alert" size={18} />{E.dupWarn(fmt.dmy(twin.date))}</p>}
         <footer>

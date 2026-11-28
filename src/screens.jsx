@@ -6,7 +6,8 @@ import { LegalSheet } from './legal.jsx'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
-import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText } from './ui.jsx'
+import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText, remTitle } from './ui.jsx'
+import { PlanPanel, DocsPanel, keepOrSell } from './more.jsx'
 import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, CountUp, niceScale } from './charts.jsx'
 
 function ChartCard({ title, figure, unit, note, wide, full, children, legend }) {
@@ -81,6 +82,8 @@ export function Stats() {
   const info = st.info?.[car.id] || {}
   const pnum = (v) => { const x = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null }
   const tco = useMemo(() => trueCost({ ...info, price: pnum(info.price), value: pnum(info.value) }, entries, now), [st.info, entries, now])
+  const keep = useMemo(() => keepOrSell(entries, pnum(info.value), now), [entries, st.info, now])
+  const keepMax = Math.max(keep.value || 0, ...keep.years.map((y) => y.total), 1)
 
   const link = (list) => ({
     months: list, fmt,
@@ -277,6 +280,29 @@ export function Stats() {
               )}
             </ChartCard>
 
+            {keep.years.length > 0 && (
+              <ChartCard title={S.keepTitle} figure={fmt.money(keep.last12)} unit={S.keepUnit}
+                note={keep.value ? S.keepNote(Math.round(keep.share * 100), fmt.money(keep.value)) : S.keepNoValue}>
+                <ol className="place-list keep-list">
+                  {keep.years.map((y) => (
+                    <li key={y.year}>
+                      <span className="place-bar" style={{ '--w': `${(y.total / keepMax) * 100}%` }} />
+                      <span className="row-title">{y.year}</span>
+                      <span className="row-sub">{keep.value ? S.keepShare(Math.round((y.total / keep.value) * 100)) : ''}</span>
+                      <b>{fmt.money(y.total)}</b>
+                    </li>
+                  ))}
+                  {keep.value && (
+                    <li className="keep-value">
+                      <span className="place-bar" style={{ '--w': `${(keep.value / keepMax) * 100}%` }} />
+                      <span className="row-title">{S.keepValue}</span><span className="row-sub" /><b>{fmt.money(keep.value)}</b>
+                    </li>
+                  )}
+                </ol>
+                {!keep.value && <button className="btn btn-small" onClick={openCar}>{M.carDetails}</button>}
+              </ChartCard>
+            )}
+
             <ChartCard wide full title={S.fcTitle(fc.year)} figure={fmt.money(fc.yearEnd)} note={S.fcNote(fmt.money(Math.round(fc.yearEnd / 1000) * 1000))}
               legend={<Legend items={[{ label: S.fcActual, color: 'var(--ink)', shape: 'line' }, { label: S.fcProjected, color: 'var(--ink)', shape: 'dash' }, ...(fc.hasLast ? [{ label: S.fcLast, color: 'var(--ink-3)', shape: 'line' }] : [])]} />}>
               <Plot {...link(fc.months)} height={220} scale={fcScale} yFmt={fmt.compact} label={S.fcTitle(fc.year)}
@@ -344,7 +370,7 @@ export function Log() {
 export function Reminders() {
   const { t, fmt, car, entries, now, st, setToast } = useApp()
   const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
-  const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs), [car, entries, now, st.info])
+  const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres }), [car, entries, now, st.info])
   return (
     <div className="page reminders">
       <header className="page-head"><div className="head-row"><h1>{t.rem.title}</h1><button className="btn btn-small" onClick={toCal}><Icon name="clock" size={18} />{t.rem.toCal}</button></div><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>
@@ -353,15 +379,17 @@ export function Reminders() {
           <li key={r.id} className="card rem">
             <Gauge frac={r.frac} status={r.status} size={84}><b>{Math.round(Math.min(1, r.frac) * 100)}%</b></Gauge>
             <div>
-              <h2>{r.title || t.rem[r.id]}</h2>
+              <h2>{remTitle(r, t)}</h2>
               <p>{remText(r, t, fmt)}</p>
-              <p className="sub">{t.rem.due(fmt.date(r.due))}{r.interval ? `. ${t.rem.every(fmt.int(r.interval[0]), r.interval[1])}` : ''}</p>
+              <p className="sub">{r.due ? t.rem.due(fmt.date(r.due)) : ''}{r.interval ? `. ${t.rem.every(fmt.int(r.interval[0]), r.interval[1])}` : ''}</p>
             </div>
             <StatusTag status={r.status} />
           </li>
         ))}
       </ul>
-      <p className="foot-note">{t.rem.note} {t.rem.calNote}</p>
+      <PlanPanel />
+      <section className="card"><h2>{t.more.docs}</h2><DocsPanel /></section>
+      <p className="foot-note">{t.rem.calNote}</p>
     </div>
   )
 }

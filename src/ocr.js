@@ -129,3 +129,26 @@ export function parseReceipt(text) {
   if (brand) out.station = brand
   return out
 }
+
+// Reads the odometer from a photo of the instrument cluster. Displays vary a lot, so this is a helper,
+// not a certainty: the number offered is the one that fits best after the last logged reading.
+export async function readOdometer(blob, last, onProgress) {
+  report = onProgress || (() => {})
+  const worker = await getWorker()
+  const { data } = await worker.recognize(await prepareImage(blob))
+  return pickOdometer(data.text, last)
+}
+export function pickOdometer(text, last) {
+  const found = new Set()
+  for (const line of text.split(/\n/)) {
+    const clean = line.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1')
+    // digits possibly grouped as 393 421, 393.421 or 393,421, with an optional tenth after it
+    for (const m of clean.matchAll(/\d{1,3}(?:[ .,]\d{3})+|\d{4,7}/g)) {
+      const v = +m[0].replace(/\D/g, '')
+      if (v >= 1000 && v < 2000000) found.add(v)
+    }
+  }
+  const all = [...found]
+  const fits = all.filter((v) => !last || (v >= last && v <= last + 30000)).sort((a, b) => a - b)
+  return { value: fits[0] ?? null, seen: all.sort((a, b) => b - a).slice(0, 5) }
+}

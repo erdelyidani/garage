@@ -895,3 +895,30 @@ ol { margin: 0; padding: 0; list-style: none; }
 .book-end { display: grid; justify-items: end; gap: 2px; font-size: var(--t-foot); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .book-end b { color: var(--ink); }
 @media (max-width: 480px) { .book-list li { grid-template-columns: minmax(0, 1fr) auto; } .book-list time { grid-column: 1 / -1; } }
+
+/* Quick fill-up helpers, plan, trip, tyres, keep or sell */
+.odo-photo, .here { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.odo-photo .chip, .here .chip { color: var(--ink); }
+.sub.ok { color: var(--ok-ink, var(--ink)); display: inline-flex; align-items: center; gap: var(--s1); }
+.more-details { border-top: 1px solid var(--line); margin-bottom: var(--s5); }
+.more-details > summary { display: flex; align-items: center; gap: var(--s2); min-height: 52px; cursor: pointer; font-weight: 600; list-style: none; }
+.more-details > summary::-webkit-details-marker { display: none; }
+.more-details > summary svg { transition: transform var(--m) var(--ease); transform: rotate(-90deg); }
+.more-details[open] > summary svg { transform: none; }
+.more-details > summary .sub { margin-left: auto; font-weight: 400; font-size: var(--t-foot); }
+.more-details .sheet-files { border-top: 0; padding-top: var(--s2); }
+.tripsheet { display: grid; gap: var(--s3); }
+.tripsheet .sheet-car { margin-bottom: 0; }
+.plan { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.plan-list { display: grid; }
+.plan-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.plan-list li.off { opacity: .55; }
+.plan-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 14em; }
+.plan-none { color: var(--ink-3); }
+.plan-due { font-size: var(--t-foot); font-weight: 600; }
+.plan-edit { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--s2); align-items: end; }
+.reminders > .card { margin-top: var(--s4); display: grid; gap: var(--s3); }
+.tyre-set { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.tyre-warn { color: var(--warn-ink); }
+.keep-value .place-bar { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.notice-all { display: flex; justify-content: flex-end; }

@@ -3,13 +3,14 @@ import { flushSync } from 'react-dom'
 import { STR, makeFmt } from './i18n.js'
 import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween, newId } from './data.js'
 import { writeCache } from './cloud.js'
-import { Ctx, useApp, Icon, BrandMark, CarArt, CarPicker, EntryRow, StatusTag, remText } from './ui.jsx'
+import { Ctx, useApp, Icon, BrandMark, CarArt, CarPicker, EntryRow, StatusTag, remText, remTitle } from './ui.jsx'
 import { Gauge, CountUp, Odometer, Dial } from './charts.jsx'
 import { Stats, Log, Reminders, Settings } from './screens.jsx'
 import { EntrySheet, EntryDetail } from './entries.jsx'
 import * as store from './files.js'
 import { ExportSheet } from './exportui.jsx'
 import { OdoSheet } from './odo.jsx'
+import { TripSheet } from './more.jsx'
 import { estimateLitres } from './fuelprices.js'
 import { Attention, CarSheet, YearSheet, Welcome, useRange } from './extras.jsx'
 
@@ -26,7 +27,11 @@ export default function App({ cloud }) {
   const api = cloud?.api
   const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {}, odos: {} } : load()))
   const [route, setRoute] = useState(fromHash)
-  const [sheet, setSheet] = useState(false)
+  const [sheet, setSheet] = useState(() => {
+    const q = new URLSearchParams(location.search).get('new')
+    if (q) { try { history.replaceState(null, '', location.pathname + location.hash) } catch { /* keep the address */ } }
+    return !!q
+  })
   const [toast, setToast] = useState(null)
   const [atts, setAtts] = useState(cloud ? cloud.files : [])
   const [myCars, setMyCars] = useState(cloud ? cloud.cars : null)
@@ -37,6 +42,7 @@ export default function App({ cloud }) {
   const [yearOpen, setYearOpen] = useState(false)
   const [odoOpen, setOdoOpen] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [tripOpen, setTripOpen] = useState(false)
   const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const now = useMemo(() => new Date(), [])
   const demoCars = useMemo(() => (cloud ? [] : loadCars(now)), [now])
@@ -246,7 +252,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openTrip: () => setTripOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -278,12 +284,13 @@ export default function App({ cloud }) {
             </button>
           ))}
         </nav>
-        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && !editing && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
+        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && !editing && !tripOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
         {sheet && <EntrySheet onClose={() => setSheet(false)} />}
         {editing && <EntrySheet initial={editing} onClose={() => setEditing(null)} />}
         {carOpen && <CarSheet onClose={() => setCarOpen(false)} />}
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
         {odoOpen && <OdoSheet onClose={() => setOdoOpen(false)} />}
+        {tripOpen && <TripSheet onClose={() => setTripOpen(false)} />}
         {exporting && <ExportSheet onClose={() => setExporting(false)} />}
         {detail && <EntryDetail entry={detail} onClose={() => setDetailId(null)} />}
         {pending > 0 && <div className="pending" role="status"><Icon name="clock" size={16} />{t.auth.waiting(pending)}</div>}
@@ -295,7 +302,7 @@ export default function App({ cloud }) {
 
 function Home() {
   const { openOdo } = useApp()
-  const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear } = useApp()
+  const { t, fmt, car, entries, now, st, setPhoto, go, openCar, openYear, openTrip } = useApp()
   const fileRef = useRef(null)
   const range = useRange()
   const photo = st.photos[car.id]
@@ -311,7 +318,7 @@ function Home() {
       last6: a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other),
       max6: Math.max(1, ...a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other)),
       monthSpend: cur.fuel + cur.maint + cur.fixed + cur.other, monthKm: cur.dist,
-      rem: reminders(car, entries, now, st.info?.[car.id]?.docs),
+      rem: reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres }),
       recent: [...entries].reverse().slice(0, 6),
     }
   }, [entries, car, now, st.info])
@@ -348,6 +355,7 @@ function Home() {
           <div className="hero-actions">
             <button className="btn btn-small" onClick={openCar}><Icon name="settings" size={18} />{t.more.carDetails}</button>
             <button className="btn btn-small" onClick={openYear}><Icon name="stats" size={18} />{t.more.yearReview}</button>
+            <button className="btn btn-small" onClick={openTrip}><Icon name="pin" size={18} />{t.trip.open}</button>
           </div>
         </div>
       </section>
@@ -380,7 +388,7 @@ function Home() {
         </button>
         <button className="tile" onClick={() => go('reminders')}>
           <span className="label">{t.home.nextDue}</span>
-          <span className="fig-num">{next ? next.title || t.rem[next.id] : '–'}</span>
+          <span className="fig-num">{next ? remTitle(next, t) : '–'}</span>
           <span className="sub">{next && remText(next, t, fmt)}</span>
           <span className="tile-go"><Icon name="arrow" size={18} /></span>
         </button>
@@ -393,7 +401,7 @@ function Home() {
             <li key={r.id}>
               <Gauge frac={r.frac} status={r.status} size={46} />
               <span className="row-main">
-                <span className="row-title">{r.title || t.rem[r.id]}</span>
+                <span className="row-title">{remTitle(r, t)}</span>
                 <span className="row-sub">{remText(r, t, fmt)}</span>
               </span>
               <StatusTag status={r.status} />
