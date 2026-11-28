@@ -1,5 +1,6 @@
 // Adding an entry, looking at one, and its photos and PDFs.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { growFrom } from './motion.js'
 import { mergeEntries, fuelSeries, isoDay, KIND_CAT, newId, parseDay } from './data.js'
 import { prepare, openPdf, renderPage, blobOf } from './files.js'
 import { useApp, Icon, Segmented } from './ui.jsx'
@@ -414,7 +415,9 @@ const routeUrl = (loc) => (/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent)
   ? `https://maps.apple.com/?daddr=${loc.lat},${loc.lng}`
   : `https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`)
 
-export function EntryDetail({ entry, onClose }) {
+export function EntryDetail({ entry, onClose, from }) {
+  const sheetRef = useRef(null)
+  useLayoutEffect(() => { growFrom(sheetRef.current, from) }, [])
   const { t, fmt, entries, atts, addFiles, removeFile, removeEntry, setToast, setLoc, setTag, openEdit, people } = useApp()
   const [view, setView] = useState(null)
   const files = atts.filter((a) => a.entryId === entry.id)
@@ -434,7 +437,7 @@ export function EntryDetail({ entry, onClose }) {
   ].filter(Boolean)
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div ref={sheetRef} className="sheet detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
         <header>
           <div className="detail-head">
             <span className="row-ico" style={{ '--k': `var(--c-${entry.cat})` }}><Icon name={entry.cat} size={18} /></span>

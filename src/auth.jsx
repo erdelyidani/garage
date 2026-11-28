@@ -6,6 +6,7 @@ import { setDownloader } from './files.js'
 import { Icon, BrandMark } from './ui.jsx'
 import App from './App.jsx'
 import { LegalSheet } from './legal.jsx'
+import { Skeleton } from './views.jsx'
 
 const UI_KEY = 'garage.ui'
 function bootUi() {
@@ -87,9 +88,9 @@ export default function AuthGate() {
   if (session && view !== 'recovery') {
     if (data) return <App key={uid} cloud={data} />
     return (
-      <div className="auth"><div className="auth-card auth-wait">
+      !loadErr ? <Skeleton label={A.loading} /> : <div className="auth"><div className="auth-card auth-wait">
         <BrandMark />
-        <p>{loadErr ? A.loadFailed : A.loading}</p>
+        <p>{A.loadFailed}</p>
         {loadErr && <div className="loc-actions"><button className="btn btn-primary" onClick={load}>{A.retry}</button><button className="btn" onClick={() => sb.auth.signOut()}>{A.signOut}</button></div>}
       </div></div>
     )

@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -76,15 +76,39 @@ export function CarArt() {
   )
 }
 
-export function EntryRow({ e, thumbs }) {
-  const { t, fmt, fileCount, openEntry, atts } = useApp()
+export function EntryRow({ e, thumbs, swipe }) {
+  const { t, fmt, fileCount, openEntry, atts, openEdit, removeEntry, setToast } = useApp()
+  // On a touch screen a row slides left to show Edit and Delete.
+  const [dx, setDx] = useState(0)
+  const g = useRef(null)
+  const can = swipe && e.mine
+  const touch = can ? {
+    onPointerDown: (ev) => { if (ev.pointerType !== 'mouse') g.current = { x: ev.clientX, y: ev.clientY, base: dx, on: false } },
+    onPointerMove: (ev) => {
+      const s = g.current
+      if (!s) return
+      const mx = ev.clientX - s.x, my = ev.clientY - s.y
+      if (!s.on) { if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { g.current = null; return } if (Math.abs(mx) < 10) return; s.on = true }
+      setDx(Math.max(-150, Math.min(0, s.base + mx)))
+    },
+    onPointerUp: () => { const s = g.current; g.current = null; if (s?.on) { s.moved = true; setDx((v) => (v < -60 ? -136 : 0)); moved.current = true; setTimeout(() => { moved.current = false }, 50) } },
+    onPointerCancel: () => { g.current = null; setDx((v) => (v < -60 ? -136 : 0)) },
+  } : {}
+  const moved = useRef(false)
   const n = fileCount[e.id] || 0
   const sub = e.type === 'fuel'
     ? [e.litres > 0 && `${e.litresEst ? '≈ ' : ''}${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
     : [e.workshop, e.note, e.odo && `${fmt.int(e.odo)} km`].filter(Boolean).join(', ')
   return (
-    <li>
-      <button className="row" onClick={() => openEntry(e)}>
+    <li className={can ? 'swipe' : undefined}>
+      {can && dx < 0 && (
+        <span className="row-actions">
+          <button onClick={() => { setDx(0); openEdit(e) }}><Icon name="edit" size={18} />{t.entry.edit}</button>
+          <button className="del" onClick={() => { removeEntry(e.id); setToast(t.entry.deleted) }}><Icon name="close" size={18} />{t.dup.del}</button>
+        </span>
+      )}
+      <button className="row" {...touch} style={dx ? { transform: `translateX(${dx}px)`, transition: g.current?.on ? 'none' : undefined } : undefined}
+        onClick={(ev) => { if (moved.current) return; if (dx) return setDx(0); openEntry(e, ev.currentTarget.getBoundingClientRect()) }}>
         <span className="row-ico" style={{ '--k': `var(--c-${e.cat})` }}><Icon name={e.cat} size={18} /></span>
         <span className="row-main">
           <span className="row-title">{t.kind[e.kind]}{e.tag && <span className="tag">{e.tag}</span>}</span>

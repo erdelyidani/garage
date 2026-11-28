@@ -8,7 +8,7 @@ import { readTable } from './tools.js'
 import { ImportSheet, DupSheet } from './tools.jsx'
 import { duplicates } from './data.js'
 import { deliver } from './export.js'
-import { useApp, Icon, BrandMark } from './ui.jsx'
+import { useApp, Icon, BrandMark, Segmented } from './ui.jsx'
 import { SharePanel } from './share.jsx'
 import { DocsPanel, yearCard } from './more.jsx'
 import { canShare } from './export.js'
@@ -85,6 +85,7 @@ export function CarSheet({ onClose }) {
   const info = st.info?.[car.id] || {}
   const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
   const [view, setView] = useState(null)
+  const [tab, setTab] = useState('car')
   const [doc, setDoc] = useState({ name: '', expiry: '' })
   useEscape(() => (view ? setView(null) : onClose()))
   const odo = useMemo(() => reminders(car, entries, now).odo, [car, entries, now])
@@ -111,10 +112,12 @@ export function CarSheet({ onClose }) {
         </header>
         <p className="sheet-car">{car.make} {car.name}{car.year ? `, ${car.year}` : ''}</p>
 
-        {signedIn && <CarAdmin onClose={onClose} />}
-        {signedIn && <SharePanel />}
+        <Segmented label={M.carDetails} value={tab} onChange={setTab} options={[['car', M.tabs.car], ['tyres', M.tabs.tyres], ['papers', M.tabs.papers], ...(signedIn ? [['share', M.tabs.share]] : [])]} />
+        <div className="tab-body" key={tab}>
+        {tab === 'car' && signedIn && <CarAdmin onClose={onClose} />}
+        {tab === 'share' && signedIn && <SharePanel />}
 
-        <section>
+        {tab === 'car' && <section>
           <h3>{M.value}</h3>
           <div className="fields">
             <Money label={M.price} value={info.price} onChange={(v) => put({ price: v })} />
@@ -124,9 +127,9 @@ export function CarSheet({ onClose }) {
           </div>
           {tco && <p className="sub">{M.valueLine(fmt.money(tco.dep), fmt.n1(tco.years))}</p>}
           <p className="sub">{M.budgetHint}</p>
-        </section>
+        </section>}
 
-        <section>
+        {tab === 'tyres' && <section>
           <h3>{M.tyres}</h3>
           <ul className="plain-list">
             {['summer', 'winter'].map((k) => (
@@ -152,14 +155,14 @@ export function CarSheet({ onClose }) {
               </div>
             )
           })}
-        </section>
+        </section>}
 
-        <section>
+        {tab === 'papers' && <section>
           <h3>{M.docs}</h3>
           <DocsPanel />
-        </section>
+        </section>}
 
-        <section>
+        {tab === 'papers' && <section>
           <h3>{M.recurring}</h3>
           {!recur.length && <p className="sub">{M.recurringNone}</p>}
           <ul className="plain-list">
@@ -170,9 +173,9 @@ export function CarSheet({ onClose }) {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
 
-        <section>
+        {tab === 'car' && <section>
           <h3>{M.notebook}</h3>
           <div className="fields">
             {Object.entries(M.notes).map(([k, label]) => (
@@ -180,7 +183,8 @@ export function CarSheet({ onClose }) {
                 <span className="input"><input value={info.notes?.[k] || ''} autoComplete="off" onChange={(e) => put({ notes: { ...info.notes, [k]: e.target.value } })} /></span></label>
             ))}
           </div>
-        </section>
+        </section>}
+        </div>
       </div>
       {view && <Viewer file={view} onClose={() => setView(null)} />}
     </div>

@@ -171,7 +171,17 @@ export const STR = {
       due: (v) => `Next: ${v}`, overKm: (v) => `${v} km over`, off: 'Switched off', turnOff: 'Switch off', turnOn: 'Switch on',
       note: 'The intervals are common starting values, not the factory schedule of your exact model. Check them against the service booklet and change them here.',
     },
+    cal: {
+      view: 'View', list: 'List', month: 'Calendar', nothing: 'Nothing logged', count: (n) => (n === 1 ? '1 entry' : `${n} entries`), hint: 'Tap a marked day to see what was logged.',
+      emptyTitle: 'The log is empty', emptyText: 'Fill-ups, maintenance and other costs will appear here by month.', emptyGo: 'Add the first entry',
+    },
+    tl: {
+      open: 'Timeline', andMore: (n) => `and ${n} more`, title: 'The car\'s story', today: 'Today', bought: 'Bought', firstEntry: 'First entry in the log', passed: 'passed on the odometer',
+      sum: (n, m) => `${n} entries, ${m} in total.`, none: 'Milestones appear here as the log grows: the purchase, inspections, bigger repairs, tyre changes.',
+    },
     more: {
+      rangeShort: (km) => `about ${km} km left in the tank`,
+      tabs: { car: 'Car', tyres: 'Tyres', papers: 'Papers', share: 'Sharing' },
       tyreBrand: 'Make and size', tyreTread: 'Tread depth', tyreAge: (y) => `${y} years old.`, tyreOld: 'Tyres are usually replaced after about six years, whatever the tread.', tyreLow: (mm) => `Tread is under ${mm} mm, time to replace.`,
       confirmAll: (n) => `Add all ${n} due costs`, confirmedAll: (n) => `${n} costs added`,
       favStations: 'Stations you use most', stationPrices: 'Price by station', cheapest: 'cheapest', stationSaving: (n, m) => `Filling up only at ${n} would have saved about ${m} over these fill-ups.`,
@@ -499,7 +509,17 @@ export const STR = {
       due: (v) => `Következő: ${v}`, overKm: (v) => `${v} km-rel túllépve`, off: 'Kikapcsolva', turnOff: 'Kikapcsolás', turnOn: 'Bekapcsolás',
       note: 'Az intervallumok általános kiinduló értékek, nem a pontos típusod gyári előírásai. Vesd össze a szervizkönyvvel, és itt írd át.',
     },
+    cal: {
+      view: 'Nézet', list: 'Lista', month: 'Naptár', nothing: 'Nincs bejegyzés', count: (n) => `${n} bejegyzés`, hint: 'Érints meg egy jelölt napot, hogy lásd, mi került be.',
+      emptyTitle: 'A napló üres', emptyText: 'A tankolások, karbantartások és egyéb költségek hónapok szerint itt jelennek meg.', emptyGo: 'Első bejegyzés rögzítése',
+    },
+    tl: {
+      open: 'Idővonal', andMore: (n) => `és még ${n} tétel`, title: 'Az autó története', today: 'Ma', bought: 'Megvásárolva', firstEntry: 'Első bejegyzés a naplóban', passed: 'a kilométerórán',
+      sum: (n, m) => `${n} bejegyzés, összesen ${m}.`, none: 'A mérföldkövek a napló bővülésével jelennek meg itt: a vásárlás, a műszaki vizsgák, a nagyobb javítások, a gumicserék.',
+    },
     more: {
+      rangeShort: (km) => `kb. ${km} km a tankban`,
+      tabs: { car: 'Autó', tyres: 'Gumik', papers: 'Papírok', share: 'Megosztás' },
       tyreBrand: 'Márka és méret', tyreTread: 'Profilmélység', tyreAge: (y) => `${y} éves.`, tyreOld: 'A gumikat nagyjából hat év után a profiltól függetlenül cserélni szokták.', tyreLow: (mm) => `A profil ${mm} mm alatt van, ideje cserélni.`,
       confirmAll: (n) => `Mind a ${n} esedékes költség rögzítése`, confirmedAll: (n) => `${n} költség rögzítve`,
       favStations: 'Leggyakoribb kútjaid', stationPrices: 'Ár kutanként', cheapest: 'legolcsóbb', stationSaving: (n, m) => `Ha csak itt tankoltál volna: ${n}, nagyjából ${m} maradt volna meg ezeken a tankolásokon.`,

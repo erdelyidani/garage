@@ -85,16 +85,36 @@ export function MapView({ points = [], pin, onPick, height = 280, popup }) {
   }, [onPick])
   const sig = points.map((p) => `${p.key}:${Math.round(p.total)}`).join('|')
   useEffect(() => {
-    const g = layer.current
-    g.clearLayers()
-    const top = Math.max(1, ...points.map((p) => p.total))
-    for (const p of points) {
-      const c = L.circleMarker([p.lat, p.lng], { radius: 8 + 20 * Math.sqrt(p.total / top), className: 'geo-bubble' }).addTo(g)
-      if (popup) c.bindPopup(popup(p, esc), { closeButton: false, offset: [0, -4] })
+    const g = layer.current, m = map.current
+    const draw = () => {
+      g.clearLayers()
+      // Places closer than a thumb's width on screen are shown as one bubble.
+      const groups = []
+      for (const p of [...points].sort((x, y) => y.total - x.total)) {
+        const at = m.latLngToLayerPoint([p.lat, p.lng])
+        const hit = groups.find((c) => c.at.distanceTo(at) < 46)
+        if (hit) { hit.items.push(p); hit.total += p.total } else groups.push({ at, items: [p], total: p.total, lat: p.lat, lng: p.lng })
+      }
+      const top = Math.max(1, ...groups.map((c) => c.total))
+      for (const c of groups) {
+        const r = 8 + 20 * Math.sqrt(c.total / top)
+        if (c.items.length === 1) {
+          const mk = L.circleMarker([c.lat, c.lng], { radius: r, className: 'geo-bubble' }).addTo(g)
+          if (popup) mk.bindPopup(popup(c.items[0], esc), { closeButton: false, offset: [0, -4] })
+        } else {
+          const d = Math.round(Math.max(34, r * 2))
+          const label = app ? app.fmt.compact(c.total) : c.items.length
+          L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'geo-cluster', html: `<b>${esc(String(label))}</b><small>${c.items.length}</small>`, iconSize: [d, d] }) })
+            .on('click', () => m.fitBounds(L.latLngBounds(c.items.map((p) => [p.lat, p.lng])).pad(0.4), { maxZoom: 16 })).addTo(g)
+        }
+      }
+      if (pin) L.marker([pin.lat, pin.lng], { interactive: false, icon: L.divIcon({ className: 'geo-pin', html: '<i></i>', iconSize: [28, 28], iconAnchor: [14, 28] }) }).addTo(g)
     }
-    if (pin) L.marker([pin.lat, pin.lng], { interactive: false, icon: L.divIcon({ className: 'geo-pin', html: '<i></i>', iconSize: [28, 28], iconAnchor: [14, 28] }) }).addTo(g)
     if (!onPick || !pin || points.length) fit()
-  }, [sig, pin?.lat, pin?.lng])
+    draw()
+    m.on('zoomend', draw)
+    return () => m.off('zoomend', draw)
+  }, [sig, pin?.lat, pin?.lng, look])
   return <div className="map" ref={el} style={{ height }} />
 }
 

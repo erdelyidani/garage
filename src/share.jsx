@@ -113,7 +113,7 @@ export function ServiceBook({ token }) {
           <h1>{book.car.make} {book.car.name}</h1>
           <p className="sub">{[book.car.year, H.bookCount(book.entries.length)].filter(Boolean).join(', ')}</p>
           {!book.entries.length && <p className="empty">{H.bookEmpty}</p>}
-          <ol className="book-list">
+          <ol className="book-list timeline-book">
             {book.entries.map((e, i) => (
               <li key={i}>
                 <time>{fmt.dmy(parseDay(e.date))}</time>

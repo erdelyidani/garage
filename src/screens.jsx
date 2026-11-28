@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { aggregate, rangeMonths, forecast, reminders, places, monthKey, CATS } from './data.js'
 import { remindersIcs } from './tools.js'
 import { deliver } from './export.js'
 import { LegalSheet } from './legal.jsx'
+import { useSeen, useScrolled } from './motion.js'
+import { Empty, CalendarView } from './views.jsx'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
@@ -11,8 +13,10 @@ import { PlanPanel, DocsPanel, keepOrSell } from './more.jsx'
 import { Plot, Stack, Points, RefLine, Line, Legend, Gauge, CountUp, niceScale } from './charts.jsx'
 
 function ChartCard({ title, figure, unit, note, wide, full, children, legend }) {
+  // Charts draw themselves when they scroll into view, not all at once when the page opens.
+  const [ref, seen] = useSeen()
   return (
-    <section className={`card chart-card${wide ? ' wide' : ''}${full ? ' full' : ''}`}>
+    <section ref={ref} className={`card chart-card${wide ? ' wide' : ''}${full ? ' full' : ''}${seen ? ' seen' : ' unseen'}`}>
       <header>
         <h2>{title}</h2>
         {figure != null && <p className="fig-num">{figure}{unit && <small>{unit}</small>}</p>}
@@ -60,6 +64,9 @@ export function Stats() {
     if (na !== a) setWin([na, na + n - 1])
   }
   const canIn = months.length > 3, canOut = months.length < all.length
+  const scrolled = useScrolled(160)
+  const [unfold, setUnfold] = useState(false)
+  useEffect(() => { if (!scrolled) setUnfold(false) }, [scrolled])
   const agg = useMemo(() => aggregate(entries, months), [entries, months])
   const fc = useMemo(() => forecast(entries, now), [entries, now])
   const S = t.stats
@@ -119,7 +126,11 @@ export function Stats() {
           <h1>{S.title}</h1>
           <button className="btn btn-small" onClick={openYear}><Icon name="stats" size={18} />{M.yearReview}</button>
         </div>
-        <div className="filters">
+        <div className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
+          <button className="fold-bar" aria-expanded={unfold} onClick={() => setUnfold(true)}>
+            <span><b>{win ? `${fmt.month(months[0])} – ${fmt.month(months[months.length - 1])}` : S.range[range]}</b>{cats.length < CATS.length ? `, ${cats.map((c) => t.cat[c]).join(', ')}` : ''}</span>
+            <Icon name="chevron" size={18} />
+          </button>
           <div className="only-phone"><CarPicker /></div>
           <Segmented label={S.rangeLabel} value={win ? null : range} onChange={(v) => { setRange(v); setWin(null); setPicked(null) }} options={Object.entries(S.range)} />
           <div className="zoombar" role="group" aria-label={S.zoom}>
@@ -139,7 +150,7 @@ export function Stats() {
         </div>
       </header>
 
-      {empty ? <p className="empty">{S.noData}</p> : (
+      {empty ? <Empty icon="stats" title={S.noData} /> : (
         <>
           <dl className="kpis">
             <div><dt>{S.totalSpent}</dt><dd><CountUp value={total} format={fmt.money} /></dd></div>
@@ -325,8 +336,12 @@ export function Stats() {
 }
 
 export function Log() {
-  const { t, fmt, entries, openExport } = useApp()
+  const { t, fmt, entries, openExport, openNew } = useApp()
   const [cat, setCat] = useState('all')
+  const [view, setView] = useState('list')
+  const scrolled = useScrolled(150)
+  const [unfold, setUnfold] = useState(false)
+  useEffect(() => { if (!scrolled) setUnfold(false) }, [scrolled])
   const groups = useMemo(() => {
     const out = []
     for (const e of [...entries].reverse()) {
@@ -345,8 +360,13 @@ export function Log() {
           <h1>{t.log.title}</h1>
           <button className="btn btn-small" onClick={openExport}><Icon name="download" size={18} />{t.exp.open}</button>
         </div>
-        <div className="filters">
+        <div className={`filters${scrolled && !unfold ? ' folded' : ''}`}>
+          <button className="fold-bar" aria-expanded={unfold} onClick={() => setUnfold(true)}>
+            <span><b>{view === 'cal' ? t.cal.month : t.cal.list}</b>, {cat === 'all' ? t.log.all : t.cat[cat]}</span>
+            <Icon name="chevron" size={18} />
+          </button>
           <div className="only-phone"><CarPicker /></div>
+          <Segmented label={t.cal.view} value={view} onChange={setView} options={[['list', t.cal.list], ['cal', t.cal.month]]} />
           <div className="chips" role="group">
             {['all', ...CATS].map((c) => (
               <button key={c} className={`chip${cat === c ? ' on' : ''}`} aria-pressed={cat === c} onClick={() => setCat(c)}>
@@ -356,11 +376,12 @@ export function Log() {
           </div>
         </div>
       </header>
-      {!groups.length && <p className="empty">{t.log.empty}</p>}
-      {groups.map((g) => (
+      {!groups.length && <Empty icon="log" title={cat === 'all' ? t.cal.emptyTitle : t.log.empty} text={cat === 'all' ? t.cal.emptyText : null} action={cat === 'all' ? t.cal.emptyGo : null} onAction={openNew} />}
+      {view === 'cal' && groups.length > 0 && <CalendarView entries={entries} cat={cat} />}
+      {view === 'list' && groups.map((g) => (
         <section key={g.key} className="log-group">
           <header><h2>{fmt.monthLong(g.key)}</h2><span>{fmt.money(g.total)}</span></header>
-          <ul className="rows">{g.items.map((e) => <EntryRow key={e.id} e={e} thumbs />)}</ul>
+          <ul className="rows">{g.items.map((e) => <EntryRow key={e.id} e={e} thumbs swipe />)}</ul>
         </section>
       ))}
     </div>
