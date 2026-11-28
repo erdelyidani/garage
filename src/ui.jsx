@@ -132,14 +132,26 @@ export function CarPicker({ compact }) {
 }
 
 
-// The Garage mark: the owner's ED monogram (Erdélyi Dániel), redrawn from his earlier logo.
-// Small, as here, it stands alone on a tile in the accent colour of the active design. The app icon
-// (public/icon-*.png) shows the same monogram inside a treaded tyre. To change the logo, replace the
-// shapes here and the files public/favicon.svg and public/icon-*.png.
+// The Garage mark: the garage at night, door rolling up, headlights already on inside.
+// It keeps its own colours in every design. To change the logo, replace the shapes here and the
+// files public/favicon.svg and public/icon-*.png.
 export function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 512 512"><g transform="translate(256 256) scale(0.3) translate(-735 -827)"><g transform="translate(210.7 0) skewX(-7.97)" fill="none" strokeWidth="140" strokeLinecap="butt" strokeLinejoin="miter" className="mark"><path d="M585,220 H240 V725 H555 A130,130 0 0 0 685,595 V220 H910 A130,130 0 0 1 1040,350 V1305 A130,130 0 0 1 910,1435 H630"/><path d="M585,1435 H240 V925 H555 A130,130 0 0 1 685,1055 V1338"/></g></g></svg>
+      <svg viewBox="0 0 512 512"><defs>
+<linearGradient id="c-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#23314f"/><stop offset="1" stopColor="#0d1424"/></linearGradient>
+<linearGradient id="c-slat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f3f6fb"/><stop offset="1" stopColor="#b9c3d6"/></linearGradient>
+<radialGradient id="c-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fff6c9" stopOpacity=".95"/><stop offset=".35" stopColor="#ffd76a" stopOpacity=".45"/><stop offset="1" stopColor="#ffd76a" stopOpacity="0"/></radialGradient>
+<linearGradient id="c-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffd76a" stopOpacity=".0"/><stop offset="1" stopColor="#ffd76a" stopOpacity=".28"/></linearGradient>
+</defs>
+<rect width="512" height="512" fill="url(#c-bg)"/>
+<rect x="78" y="86" width="356" height="350" rx="30" fill="#070b14"/>
+<path d="M150 436L196 372H316L362 436Z" fill="url(#c-floor)"/>
+<circle cx="182" cy="340" r="78" fill="url(#c-glow)"/><circle cx="330" cy="340" r="78" fill="url(#c-glow)"/>
+<rect x="150" y="328" width="64" height="24" rx="12" fill="#fffbe6"/><rect x="298" y="328" width="64" height="24" rx="12" fill="#fffbe6"/>
+<rect x="232" y="333" width="48" height="6" rx="3" fill="#33415f"/><rect x="232" y="345" width="48" height="6" rx="3" fill="#33415f"/>
+<rect x="96" y="104" width="320" height="34" rx="9" fill="url(#c-slat)"/><rect x="96" y="146" width="320" height="34" rx="9" fill="url(#c-slat)"/><rect x="96" y="188" width="320" height="34" rx="9" fill="url(#c-slat)"/><rect x="96" y="230" width="320" height="34" rx="9" fill="url(#c-slat)"/>
+<rect x="78" y="86" width="356" height="350" rx="30" fill="none" stroke="#3b4c70" strokeWidth="10"/></svg>
     </span>
   )
 }
