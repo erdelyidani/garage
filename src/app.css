@@ -1153,3 +1153,29 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 @media (pointer: coarse) { html:has(.scrim), html:has(.scrim) body { overflow: hidden; } }
 /* the header folds and a spacer takes its place in the same frame; the browser must not "correct" the scroll in between */
 .page.stats, .page.log, .page.stats *, .page.log * { overflow-anchor: none; }
+
+/* plan sources, gearbox question, odometer suggestions, odometer forecast */
+.src { margin-left: var(--s2); padding: 1px 7px; border-radius: 999px; font-size: 11px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.src-maker { background: color-mix(in srgb, #1a9d5c 16%, var(--surface)); color: color-mix(in srgb, #1a9d5c 62%, var(--ink)); }
+.src-own { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); }
+.plan-ask { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--t-foot); }
+.plan-ask .chip { color: var(--ink); background: var(--surface); }
+.input.bad { border-color: var(--crit); }
+.odo-fixes { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.odo-fixes h3 { font-size: var(--t-body); font-weight: 600; }
+.odo-fixes ul { display: grid; max-height: 34dvh; overflow: auto; overscroll-behavior: contain; }
+.odo-fixes li { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.fix-where { display: grid; gap: 2px; text-align: left; min-height: 44px; }
+.odo-fixes .chip { color: var(--ink); white-space: normal; text-align: left; }
+.fc svg { cursor: default; }
+.fc-today { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 4; }
+.fc-err { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; opacity: .55; }
+.fc-label { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.fc-wipe { animation: fc-wipe 1.4s var(--out) .5s both; }
+@keyframes fc-wipe { from { width: 0; } }
+.fc-band { animation: none !important; }
+.fc-mark { animation: fade .5s var(--ease) both; animation-delay: var(--d, 0s); }
+.fc-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s3); }
+.fc-years li { display: grid; gap: 1px; padding-top: var(--s2); border-top: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.fc-years b { font-size: var(--t-lead); font-weight: 700; letter-spacing: -.01em; }
+@media (prefers-reduced-motion: reduce) { .fc-wipe, .fc-mark { animation: none; } }

@@ -1,3 +1,4 @@
+import { suggestedPlan } from './serviceplans.js'
 // Demo data and all calculations. When Supabase is connected, only `loadCars` changes:
 // the calculation functions below work on plain entry arrays wherever they come from.
 
@@ -137,12 +138,32 @@ export function currentOdo(car, entries) {
   return car.startOdo || 0
 }
 
-// A full-to-full figure outside this range is a logging slip (a wrong or estimated odometer reading,
-// a missed fill-up), not a consumption. It is left out of every average and marked on the entry.
-const plausible = (c) => c >= 2 && c <= 30
+// A full-to-full figure far from what this car usually does is a logging slip (a wrong or estimated
+// odometer reading, a fill-up that was never logged), not a consumption. It is left out of every average
+// and marked on the entry. "Usual" is the figure the owner gives, or else the middle of the log's own values.
+export function consBand(typical) {
+  return typical > 0 ? [Math.max(2, typical * 0.6), Math.min(30, typical * 1.7)] : [2, 30]
+}
+function rawCons(entries) {
+  const out = []
+  let lastFull = null, acc = 0
+  for (const e of entries) {
+    if (e.type !== 'fuel') continue
+    if (!(e.litres > 0) || !(e.odo > 0)) { lastFull = null; acc = 0; continue }
+    if (e.full) { if (lastFull != null && e.odo > lastFull) out.push(((acc + e.litres) / (e.odo - lastFull)) * 100); lastFull = e.odo; acc = 0 } else acc += e.litres
+  }
+  return out
+}
+export function typicalCons(entries) {
+  if (entries.typ > 0) return entries.typ
+  const v = rawCons(entries).filter((c) => c >= 2 && c <= 30).sort((a, b) => a - b)
+  return v.length >= 4 ? v[Math.floor(v.length / 2)] : null
+}
 
 export function fuelSeries(entries) {
   const out = []
+  const [lo, hi] = consBand(typicalCons(entries))
+  const plausible = (c) => c >= lo && c <= hi
   let prev = null, lastFullOdo = null, acc = 0, est = false
   for (const e of entries) {
     if (e.type !== 'fuel') continue
@@ -154,7 +175,7 @@ export function fuelSeries(entries) {
     if (e.full) {
       if (lastFullOdo != null && e.odo > lastFullOdo) {
         const c = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100
-        if (plausible(c)) { row.cons = c; row.consEst = est; row.consL = acc + e.litres; row.consKm = e.odo - lastFullOdo } else row.consOdd = c
+        if (plausible(c)) { row.cons = c; row.consEst = est; row.consL = acc + e.litres; row.consKm = e.odo - lastFullOdo } else { row.consOdd = c; row.oddFrom = lastFullOdo; row.oddL = acc + e.litres }
       } else if (lastFullOdo != null) row.consOdd = Infinity
       lastFullOdo = e.odo; acc = 0; est = false
     } else acc += e.litres
@@ -235,24 +256,41 @@ export function forecast(entries, now) {
 // starting values, not a factory schedule for one exact model, and each can be changed or switched off.
 // `match` finds the job in the notes of the log, in English or Hungarian.
 export const PLAN = [
-  { id: 'brakefluid', km: null, months: 24, match: /fékfolyadék|brake ?fluid/i },
-  { id: 'airfilter', km: 80000, months: 48, match: /levegőszűrő|légszűrő|air ?filter/i },
-  { id: 'fuelfilter', km: 60000, months: 48, match: /üzemanyagszűrő|gázolajszűrő|fuel ?filter/i },
-  { id: 'cabinfilter', km: 30000, months: 24, match: /pollenszűrő|utastér ?szűrő|cabin ?filter|pollen ?filter/i },
-  { id: 'gearoil', km: 60000, months: null, match: /váltó ?olaj|gear(box)? ?oil|transmission (oil|fluid)/i },
-  { id: 'coolant', km: null, months: 60, match: /hűtőfolyadék|fagyálló|coolant|antifreeze/i },
+  { id: 'oil', match: /olajcsere|motorolaj|oil change|engine oil/i, kind: 'oil' },
+  { id: 'gearoil', match: /váltó ?olaj|gear(box)? ?oil|transmission (oil|fluid)|\batf\b/i },
+  { id: 'diffoil', match: /differenciál|diffi? ?olaj|hátsó ?híd|differential|rear axle/i },
+  { id: 'brakefluid', match: /fékfolyadék|brake ?fluid/i },
+  { id: 'airfilter', match: /levegőszűrő|légszűrő|air ?filter/i },
+  { id: 'fuelfilter', match: /üzemanyagszűrő|gázolajszűrő|fuel ?filter/i },
+  { id: 'cabinfilter', match: /pollenszűrő|utastér ?szűrő|cabin ?filter|pollen ?filter/i },
+  { id: 'coolant', match: /hűtőfolyadék|fagyálló|coolant|antifreeze/i },
 ]
-export function servicePlan(car, entries, now, over = {}) {
+export function servicePlan(car, entries, now, over = {}, gearbox) {
   const odo = currentOdo(car, entries)
-  const odoAt = (date) => { let o = null; for (const e of entries) { if (e.odo > 0 && e.date <= date) o = Math.max(o || 0, e.odo) } return o }
+  const sug = suggestedPlan(car, gearbox).items
+  // A job logged without a reading gets one from the readings around its date: in between by proportion,
+  // before the first or after the last one by the log's overall pace.
+  const known = entries.filter((e) => e.odo > 0)
+  const odoAt = (date) => {
+    if (!known.length) return null
+    const a = [...known].reverse().find((e) => e.date <= date), b = known.find((e) => e.date > date)
+    if (a && b) return Math.round(a.odo + ((b.odo - a.odo) * (date - a.date)) / (b.date - a.date))
+    const first = known[0], last = known[known.length - 1]
+    const pace = last.date > first.date ? (last.odo - first.odo) / (last.date - first.date) : 0
+    if (a) return a.odo
+    return pace > 0 ? Math.max(0, Math.round(b.odo - pace * (b.date - date))) : null
+  }
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   return PLAN.map((p) => {
-    const o = over[p.id] || {}
-    const km = o.km !== undefined ? o.km : p.km, months = o.months !== undefined ? o.months : p.months
-    const hit = [...entries].reverse().find((e) => e.type === 'service' && p.match.test(`${e.note || ''} ${e.workshop || ''}`))
+    const o = over[p.id] || {}, d = sug[p.id] || {}
+    let km = o.km !== undefined ? o.km : d.km, months = o.months !== undefined ? o.months : d.months
+    // An automatic gearbox always has an interval: an emptied field falls back to the suggestion.
+    const must = p.id === 'gearoil' && gearbox === 'auto'
+    if (must && !km && !months) { km = d.km; months = d.months }
+    const hit = [...entries].reverse().find((e) => e.type === 'service' && ((p.kind && e.kind === p.kind) || p.match.test(`${e.note || ''} ${e.workshop || ''}`)))
     const manual = o.done ? { date: parseDay(o.done.date), odo: o.done.odo } : null
     const last = manual && (!hit || manual.date > hit.date) ? manual : hit ? { date: hit.date, odo: hit.odo > 0 ? hit.odo : odoAt(hit.date), entry: hit } : null
-    const item = { id: `plan-${p.id}`, plan: p.id, km: km || null, months: months || null, off: !!o.off, last, status: 'unknown', frac: 0 }
+    const item = { id: `plan-${p.id}`, plan: p.id, km: km || null, months: months || null, off: must ? false : o.off !== undefined ? !!o.off : !!d.off, must, src: o.km !== undefined || o.months !== undefined ? 'own' : d.src, last, status: 'unknown', frac: 0 }
     if (!last || item.off || (!item.km && !item.months)) return item
     const fr = []
     if (item.km && last.odo) { item.kmLeft = last.odo + item.km - odo; fr.push((odo - last.odo) / item.km) }
@@ -281,15 +319,6 @@ export function reminders(car, entries, now, docs = [], extra = {}) {
   const odo = currentOdo(car, entries)
   const days = (d) => Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
   const out = []
-  const oil = [...entries].reverse().find((e) => e.kind === 'oil')
-  if (oil) {
-    const due = addMonths(oil.date, 12)
-    // A service logged without an odometer reading uses the last fill-up reading before it.
-    const oilOdo = oil.odo ?? [...fs].reverse().find((f) => f.date <= oil.date)?.odo ?? odo
-    const kmLeft = oilOdo + 15000 - odo
-    const frac = Math.max((odo - oilOdo) / 15000, (now - oil.date) / (due - oil.date))
-    out.push({ id: 'oil', kmLeft, due, daysLeft: days(due), frac, interval: [15000, 12] })
-  }
   const span = (id, due, monthsBack) => {
     const start = addMonths(due, -monthsBack)
     out.push({ id, due, daysLeft: days(due), frac: (now - start) / (due - start) })
@@ -306,7 +335,7 @@ export function reminders(car, entries, now, docs = [], extra = {}) {
   }
   const ts = tyreSeason(extra.tyres, now)
   if (ts) { const start = addMonths(ts.due, -1); out.push({ id: `tyres-${ts.to}`, due: ts.due, daysLeft: days(ts.due), frac: (now - start) / (ts.due - start) }) }
-  const planned = extra.plan === false ? [] : servicePlan(car, entries, now, extra.plan || {}).filter((p) => p.status !== 'unknown' && p.due)
+  const planned = extra.plan === false ? [] : servicePlan(car, entries, now, extra.plan || {}, extra.gearbox).filter((p) => p.status !== 'unknown' && !p.off && (p.due || p.kmLeft != null))
   for (const r of out) {
     r.frac = Math.min(1.05, Math.max(0, r.frac))
     r.status = r.daysLeft < 0 || (r.kmLeft != null && r.kmLeft < 0) ? 'overdue' : r.frac > 0.85 ? 'soon' : 'ok'

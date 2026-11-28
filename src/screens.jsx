@@ -5,7 +5,7 @@ import { deliver } from './export.js'
 import { LegalSheet } from './legal.jsx'
 import { useSeen, useScrolled, useFold } from './motion.js'
 import { Empty, CalendarView } from './views.jsx'
-import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records } from './statcards.jsx'
+import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records, odoForecast, OdoForecast } from './statcards.jsx'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
@@ -123,6 +123,7 @@ export function Stats() {
   const years = useYears({ entries, cats, now, link })
   const hab = useMemo(() => habits(entries, st.lang), [entries, st.lang])
   const only = cats.length === 1 ? cats[0] : null
+  const ofc = useMemo(() => odoForecast(entries, now), [entries, now])
 
   return (
     <div className="page stats">
@@ -309,6 +310,13 @@ export function Stats() {
               )}
             </ChartCard>
 
+            {ofc && (
+              <ChartCard wide title={S.odoFcTitle} figure={fmt.int(Math.round(ofc.perYear / 100) * 100)} unit={S.odoFcUnit}
+                note={[ofc.reach ? S.odoFcReach(fmt.int(ofc.next), fmt.monthLong(monthKey(ofc.reach))) : null, S.odoFcNote].filter(Boolean).join(' ')}>
+                <OdoForecast f={ofc} />
+              </ChartCard>
+            )}
+
             {keep.years.length > 0 && (
               <ChartCard title={S.keepTitle} figure={fmt.money(keep.last12)} unit={S.keepUnit}
                 note={keep.value ? S.keepNote(Math.round(keep.share * 100), fmt.money(keep.value)) : S.keepNoValue}>
@@ -412,7 +420,7 @@ export function Log() {
 export function Reminders() {
   const { t, fmt, car, entries, now, st, setToast } = useApp()
   const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
-  const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres }), [car, entries, now, st.info])
+  const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres, gearbox: st.info?.[car.id]?.gearbox }), [car, entries, now, st.info])
   return (
     <div className="page reminders">
       <header className="page-head"><div className="head-row"><h1>{t.rem.title}</h1><button className="btn btn-small" onClick={toCal}><Icon name="clock" size={18} />{t.rem.toCal}</button></div><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>

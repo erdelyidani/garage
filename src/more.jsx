@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { aggregate, monthsBetween, servicePlan, parseDay, isoDay, fuelSeries, currentOdo } from './data.js'
 import { monthPrice } from './fuelprices.js'
+import { suggestedPlan } from './serviceplans.js'
 import { useApp, Icon, StatusTag } from './ui.jsx'
 import { FileStrip, Viewer } from './entries.jsx'
 
@@ -72,7 +73,11 @@ export function PlanPanel() {
   const info = st.info?.[car.id] || {}
   const over = info.plan || {}
   const [edit, setEdit] = useState(false)
-  const items = useMemo(() => servicePlan(car, entries, now, over), [car, entries, now, info.plan])
+  const items = useMemo(() => servicePlan(car, entries, now, over, info.gearbox), [car, entries, now, info.plan, info.gearbox])
+  const sug = useMemo(() => suggestedPlan(car, info.gearbox), [car, info.gearbox])
+  const setInfo = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
+  // Back to the suggested intervals; what was marked as done stays.
+  const reset = () => setInfo({ plan: Object.fromEntries(Object.entries(over).filter(([, v]) => v?.done).map(([k, v]) => [k, { done: v.done }])) })
   const odo = currentOdo(car, entries)
   const put = (id, patch) => set({ info: { ...st.info, [car.id]: { ...info, plan: { ...over, [id]: { ...over[id], ...patch } } } } })
   const every = (i) => [i.km && `${fmt.int(i.km)} km`, i.months && P.months(i.months)].filter(Boolean).join(` ${t.rem.or} `) || P.noInterval
@@ -81,12 +86,18 @@ export function PlanPanel() {
     <section className="card plan">
       <header className="head-row"><h2>{P.title}</h2><button className="btn btn-small" onClick={() => setEdit(!edit)}>{edit ? t.dup.done : P.edit}</button></header>
       <p className="sub">{P.help}</p>
+      <p className="sub plan-src">{sug.name ? P.forModel(sug.name) : P.forGeneral}{info.gearbox ? `, ${info.gearbox === 'auto' ? t.more.auto.toLowerCase() : t.more.manual.toLowerCase()}` : ''}.</p>
+      {!info.gearbox && (
+        <div className="plan-ask"><span>{P.askGearbox}</span>
+          <div className="loc-actions"><button className="chip" onClick={() => setInfo({ gearbox: 'manual' })}>{t.more.manual}</button><button className="chip" onClick={() => setInfo({ gearbox: 'auto' })}>{t.more.auto}</button></div>
+        </div>
+      )}
       <ul className="plan-list">
         {items.map((i) => (
           <li key={i.id} className={i.off ? 'off' : ''}>
             <div className="plan-main">
-              <b>{P.items[i.plan]}</b>
-              <span className="sub">{P.every(every(i))}</span>
+              <b>{i.plan === 'gearoil' && info.gearbox ? P.gear[info.gearbox] : P.items[i.plan]}</b>
+              <span className="sub">{P.every(every(i))}{i.src && <small className={`src src-${i.src}`}>{P.src[i.src]}</small>}</span>
               {i.off ? <span className="sub">{P.off}</span> : i.last
                 ? <span className="sub">{P.last(fmt.date(i.last.date), i.last.odo ? `${fmt.int(i.last.odo)} km` : '')}{i.last.entry && <button className="link inline" onClick={() => openEntry(i.last.entry)}>{P.show}</button>}</span>
                 : <span className="sub plan-none">{P.noRecord}</span>}
@@ -98,12 +109,13 @@ export function PlanPanel() {
                 <label className="field"><span>km</span><span className="input"><input inputMode="numeric" value={i.km ?? ''} onChange={(e) => put(i.plan, { km: +e.target.value.replace(/\D/g, '') || null })} /></span></label>
                 <label className="field"><span>{P.monthsLabel}</span><span className="input"><input inputMode="numeric" value={i.months ?? ''} onChange={(e) => put(i.plan, { months: +e.target.value.replace(/\D/g, '') || null })} /></span></label>
                 <label className="field"><span>{P.lastDone}</span><span className="input"><input type="date" max={isoDay(now)} value={over[i.plan]?.done?.date || ''} onChange={(e) => put(i.plan, { done: e.target.value ? { date: e.target.value, odo: over[i.plan]?.done?.odo ?? null } : null })} /></span></label>
-                <button className="btn btn-small btn-quiet" onClick={() => put(i.plan, { off: !i.off })}>{i.off ? P.turnOn : P.turnOff}</button>
+                {i.must ? <span className="sub">{P.required}</span> : <button className="btn btn-small btn-quiet" onClick={() => put(i.plan, { off: !i.off })}>{i.off ? P.turnOn : P.turnOff}</button>}
               </div>
             )}
           </li>
         ))}
       </ul>
+      {edit && <div className="loc-actions"><button className="btn btn-small" onClick={reset}>{P.reset}</button></div>}
       <p className="sub">{P.note}</p>
     </section>
   )

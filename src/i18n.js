@@ -119,6 +119,9 @@ export const STR = {
       file: 'garage-log',
     },
     odo: {
+      fixTitle: (n) => (n === 1 ? '1 interval cannot be right' : `${n} intervals cannot be right`), fixHelp: (v) => `Compared with this car's usual ${v} l/100 km. Pick the reading that is wrong; nothing is saved until you press Save.`,
+      fixLine: (km, l, c) => `${km} km on ${l} l is ${c} l/100 km.`, fixLow: 'Too little: a fill-up is missing from the log, or a reading is off.', fixHigh: 'Too much: the two readings are too close together.',
+      fixTo: (d, v) => `${d} → ${v} km`, fixNone: 'No single reading fixes this. A fill-up is probably missing in between.',
       title: 'Odometer readings', edit: 'Edit readings',
       help: 'Drag a point up or down, or type the value in the list.',
       empty: 'No fill-ups or maintenance logged yet.',
@@ -165,12 +168,15 @@ export const STR = {
       full: (m, k) => `With maintenance, insurance and other running costs (${k} Ft/km over the last 12 months): about ${m}.`,
     },
     plan: {
+      forModel: (n) => `Suggested for ${n}`, forGeneral: 'General suggestions for this kind of car', askGearbox: 'Manual or automatic? The gearbox oil suggestion depends on it.', required: 'Required for an automatic', reset: 'Back to the suggested intervals',
+      gear: { auto: 'Automatic gearbox oil and filter', manual: 'Manual gearbox oil' },
+      src: { maker: 'maker\'s schedule', practice: 'no maker interval, common practice', general: 'general value', own: 'set by you' },
       title: 'Maintenance plan', edit: 'Edit plan', help: 'Jobs that come round by distance or time. When one is found in your log, the next date is worked out from it.',
-      items: { brakefluid: 'Brake fluid', airfilter: 'Air filter', fuelfilter: 'Fuel filter', cabinfilter: 'Cabin filter', gearoil: 'Gearbox oil', coolant: 'Coolant' },
+      items: { oil: 'Engine oil and filter', diffoil: 'Differential oil', brakefluid: 'Brake fluid', airfilter: 'Air filter', fuelfilter: 'Fuel filter', cabinfilter: 'Cabin filter', gearoil: 'Gearbox oil', coolant: 'Coolant' },
       every: (v) => `Every ${v}`, months: (n) => (n % 12 === 0 ? (n === 12 ? '1 year' : `${n / 12} years`) : `${n} months`), monthsLabel: 'Months', noInterval: 'no interval set',
       last: (d, km) => `Last done ${d}${km ? `, ${km}` : ''}.`, show: 'Show', noRecord: 'Not found in the log.', doneNow: 'Done today', lastDone: 'Last done',
       due: (v) => `Next: ${v}`, overKm: (v) => `${v} km over`, off: 'Switched off', turnOff: 'Switch off', turnOn: 'Switch on',
-      note: 'The intervals are common starting values, not the factory schedule of your exact model. Check them against the service booklet and change them here.',
+      note: 'Each interval says where it comes from. Maker figures are from published service sheets for the model, the rest are starting values. Check them against the service booklet and change them here.',
     },
     cal: {
       view: 'View', list: 'List', month: 'Calendar', nothing: 'Nothing logged', count: (n) => (n === 1 ? '1 entry' : `${n} entries`), hint: 'Tap a marked day to see what was logged.',
@@ -181,6 +187,8 @@ export const STR = {
       sum: (n, m) => `${n} entries, ${m} in total.`, none: 'Milestones appear here as the log grows: the purchase, inspections, bigger repairs, tyre changes.',
     },
     more: {
+      drive: 'How it drives', typCons: 'Usual consumption', typConsHint: 'Give the figure the dashboard usually shows. Fill-ups that work out far from it (a missed fill-up or a wrong odometer reading) are left out of the averages and offered for correction in the odometer editor.',
+      gearbox: 'Gearbox', manual: 'Manual', auto: 'Automatic', gearOil: 'Gearbox oil change every', gearOilNeeded: (v) => `An automatic gearbox needs an interval. Until you give one, ${v} km is used.`,
       rangeShort: (km) => `about ${km} km left in the tank`,
       tabs: { car: 'Car', tyres: 'Tyres', papers: 'Papers', share: 'Sharing' },
       tyreBrand: 'Make and size', tyreTread: 'Tread depth', tyreAge: (y) => `${y} years old.`, tyreOld: 'Tyres are usually replaced after about six years, whatever the tread.', tyreLow: (mm) => `Tread is under ${mm} mm, time to replace.`,
@@ -251,6 +259,7 @@ export const STR = {
       del: 'Delete this car', delAsk: (n) => `Delete ${n} with all its entries and files? This cannot be undone.`, delGo: 'Delete car', deleted: 'Car deleted',
     },
     stats: {
+      odoFcTitle: 'Odometer, the next three years', odoFcUnit: 'km a year at the recent pace', odoFcReach: (km, m) => `At this pace the car reaches ${km} km around ${m}.`, odoFcNote: 'The band is where the reading is expected to fall four times out of five; it widens because driving habits change.',
       vsBefore: 'vs the period before', avgMonth: (m) => `${m} a month on average`, peak: (mo, m) => `Most in ${mo}: ${m}`, allCats: 'Everything',
       shareTitle: 'Where the money goes', shareNote: 'Tap a slice to look at that category alone.',
       yearsTitle: 'Year against year', habitsTitle: 'When you fill up', habitsUnit: 'days between fill-ups, typically',
@@ -463,6 +472,9 @@ export const STR = {
       file: 'garage-naplo',
     },
     odo: {
+      fixTitle: (n) => `${n} szakasz nem lehet valós`, fixHelp: (v) => `Az autó szokásos ${v} l/100 km fogyasztásához mérve. Válaszd ki, melyik óraállás hibás; mentésig semmi nem változik.`,
+      fixLine: (km, l, c) => `${km} km ${l} literrel: ${c} l/100 km.`, fixLow: 'Túl kevés: kimaradt egy tankolás a naplóból, vagy hibás egy óraállás.', fixHigh: 'Túl sok: a két óraállás túl közel van egymáshoz.',
+      fixTo: (d, v) => `${d} → ${v} km`, fixNone: 'Egyetlen óraállás átírása ezt nem oldja meg. Valószínűleg kimaradt közben egy tankolás.',
       title: 'Kilométeróra-állások', edit: 'Óraállások szerkesztése',
       help: 'Húzd a pontot fel vagy le, vagy írd be az értéket a listában.',
       empty: 'Még nincs rögzített tankolás vagy karbantartás.',
@@ -509,12 +521,15 @@ export const STR = {
       full: (m, k) => `Karbantartással, biztosítással és egyéb fenntartási költséggel együtt (${k} Ft/km az elmúlt 12 hónapban): nagyjából ${m}.`,
     },
     plan: {
+      forModel: (n) => `Javaslat ehhez: ${n}`, forGeneral: 'Általános javaslatok ehhez az autótípushoz', askGearbox: 'Kézi vagy automata? A váltóolaj-javaslat ettől függ.', required: 'Automatánál kötelező', reset: 'Vissza a javasolt intervallumokhoz',
+      gear: { auto: 'Automata váltó olaja és szűrője', manual: 'Kézi váltó olaja' },
+      src: { maker: 'gyári előírás', practice: 'nincs gyári előírás, bevett gyakorlat', general: 'általános érték', own: 'saját beállítás' },
       title: 'Karbantartási terv', edit: 'Terv szerkesztése', help: 'Kilométer vagy idő szerint visszatérő munkák. Ha valamelyik szerepel a naplódban, abból számolja a következő időpontot.',
-      items: { brakefluid: 'Fékfolyadék', airfilter: 'Levegőszűrő', fuelfilter: 'Üzemanyagszűrő', cabinfilter: 'Pollenszűrő', gearoil: 'Váltóolaj', coolant: 'Hűtőfolyadék' },
+      items: { oil: 'Motorolaj és olajszűrő', diffoil: 'Differenciálmű-olaj', brakefluid: 'Fékfolyadék', airfilter: 'Levegőszűrő', fuelfilter: 'Üzemanyagszűrő', cabinfilter: 'Pollenszűrő', gearoil: 'Váltóolaj', coolant: 'Hűtőfolyadék' },
       every: (v) => `Gyakoriság: ${v}`, months: (n) => (n % 12 === 0 ? `${n / 12} év` : `${n} hónap`), monthsLabel: 'Hónap', noInterval: 'nincs megadva',
       last: (d, km) => `Utoljára: ${d}${km ? `, ${km}` : ''}.`, show: 'Megnézem', noRecord: 'Nincs nyoma a naplóban.', doneNow: 'Ma megvolt', lastDone: 'Utoljára elvégezve',
       due: (v) => `Következő: ${v}`, overKm: (v) => `${v} km-rel túllépve`, off: 'Kikapcsolva', turnOff: 'Kikapcsolás', turnOn: 'Bekapcsolás',
-      note: 'Az intervallumok általános kiinduló értékek, nem a pontos típusod gyári előírásai. Vesd össze a szervizkönyvvel, és itt írd át.',
+      note: 'Minden intervallumnál látszik, honnan származik. A gyári értékek a típus közzétett szervizlapjaiból valók, a többi kiinduló érték. Vesd össze a szervizkönyvvel, és itt írd át.',
     },
     cal: {
       view: 'Nézet', list: 'Lista', month: 'Naptár', nothing: 'Nincs bejegyzés', count: (n) => `${n} bejegyzés`, hint: 'Érints meg egy jelölt napot, hogy lásd, mi került be.',
@@ -525,6 +540,8 @@ export const STR = {
       sum: (n, m) => `${n} bejegyzés, összesen ${m}.`, none: 'A mérföldkövek a napló bővülésével jelennek meg itt: a vásárlás, a műszaki vizsgák, a nagyobb javítások, a gumicserék.',
     },
     more: {
+      drive: 'Használat', typCons: 'Szokásos fogyasztás', typConsHint: 'Azt az értéket add meg, amit a műszerfal általában mutat. Az ettől nagyon eltérő tankolások (kimaradt tankolás vagy hibás óraállás) nem számítanak bele az átlagokba, és az óraállás-szerkesztőben javítási javaslatot kapnak.',
+      gearbox: 'Váltó', manual: 'Kézi', auto: 'Automata', gearOil: 'Váltóolaj-csere gyakorisága', gearOilNeeded: (v) => `Automata váltóhoz kötelező megadni. Amíg nem adod meg, ${v} km-rel számol.`,
       rangeShort: (km) => `kb. ${km} km a tankban`,
       tabs: { car: 'Autó', tyres: 'Gumik', papers: 'Papírok', share: 'Megosztás' },
       tyreBrand: 'Márka és méret', tyreTread: 'Profilmélység', tyreAge: (y) => `${y} éves.`, tyreOld: 'A gumikat nagyjából hat év után a profiltól függetlenül cserélni szokták.', tyreLow: (mm) => `A profil ${mm} mm alatt van, ideje cserélni.`,
@@ -595,6 +612,7 @@ export const STR = {
       del: 'Autó törlése', delAsk: (n) => `Törlöd ezt: ${n}, minden bejegyzésével és fájljával együtt? Ez nem vonható vissza.`, delGo: 'Autó törlése', deleted: 'Autó törölve',
     },
     stats: {
+      odoFcTitle: 'Kilométeróra a következő három évben', odoFcUnit: 'km évente a mostani ütemben', odoFcReach: (km, m) => `Ebben az ütemben az autó ${m} körül éri el a ${km} km-t.`, odoFcNote: 'A sáv az a tartomány, ahová az óraállás ötből négy esetben várható; azért szélesedik, mert a használat változik.',
       vsBefore: 'az előző időszakhoz képest', avgMonth: (m) => `havonta átlagosan ${m}`, peak: (mo, m) => `Legtöbb: ${mo}, ${m}`, allCats: 'Minden',
       shareTitle: 'Mire megy a pénz', shareNote: 'Érints meg egy szeletet, hogy csak azt a kategóriát lásd.',
       yearsTitle: 'Évek egymás mellett', habitsTitle: 'Mikor tankolsz', habitsUnit: 'nap telik el két tankolás között jellemzően',

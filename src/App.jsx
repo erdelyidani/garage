@@ -110,8 +110,9 @@ export default function App({ cloud }) {
     const litres = estimateLitres(e, c.fuelType)
     return litres ? { ...e, litres, litresEst: true, full: e.full ?? true } : e
   }
+  const withTyp = (list, c) => { const v = parseFloat(String(st.info?.[c.id]?.typCons || '').replace(',', '.')); list.typ = v > 0 ? v : 0; return list }
   const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => withEst(e.id in st.locs || e.id in st.tags || e.id in odos ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag, odo: e.id in odos ? odos[e.id] : e.odo } : e, c))
-  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags, st.odos, st.estLitres])
+  const entries = useMemo(() => (car ? withTyp(entriesOf(car), car) : []), [car, st.added, st.locs, st.tags, st.odos, st.estLitres, st.info])
   // With an account, a change to an entry is written to the entry itself.
   const patchEntry = (id, patch) => {
     const cur = Object.values(st.added).flat().find((e) => e.id === id)
@@ -331,7 +332,7 @@ function Home() {
       last6: a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other),
       max6: Math.max(1, ...a.rows.slice(-6).map((r) => r.fuel + r.maint + r.fixed + r.other)),
       monthSpend: cur.fuel + cur.maint + cur.fixed + cur.other, monthKm: cur.dist,
-      rem: reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres }),
+      rem: reminders(car, entries, now, st.info?.[car.id]?.docs, { plan: st.info?.[car.id]?.plan, tyres: st.info?.[car.id]?.tyres, gearbox: st.info?.[car.id]?.gearbox }),
       recent: [...entries].reverse().slice(0, 6),
     }
   }, [entries, car, now, st.info])

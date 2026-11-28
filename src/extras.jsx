@@ -11,6 +11,7 @@ import { deliver } from './export.js'
 import { useApp, Icon, BrandMark, Segmented } from './ui.jsx'
 import { SharePanel } from './share.jsx'
 import { DocsPanel, yearCard } from './more.jsx'
+import { suggestedPlan } from './serviceplans.js'
 import { canShare } from './export.js'
 import { FileStrip, Viewer } from './entries.jsx'
 import { CountUp } from './charts.jsx'
@@ -86,6 +87,8 @@ export function CarSheet({ onClose }) {
   const put = (patch) => set({ info: { ...st.info, [car.id]: { ...info, ...patch } } })
   const [view, setView] = useState(null)
   const [tab, setTab] = useState('car')
+  const gearSug = suggestedPlan(car, 'auto').items.gearoil
+  const gear = info.plan?.gearoil
   const [doc, setDoc] = useState({ name: '', expiry: '' })
   useEscape(() => (view ? setView(null) : onClose()))
   const odo = useMemo(() => reminders(car, entries, now).odo, [car, entries, now])
@@ -116,6 +119,21 @@ export function CarSheet({ onClose }) {
         <div className="tab-body" key={tab}>
         {tab === 'car' && signedIn && <CarAdmin onClose={onClose} />}
         {tab === 'share' && signedIn && <SharePanel />}
+
+        {tab === 'car' && <section>
+          <h3>{M.drive}</h3>
+          <div className="fields">
+            <label className="field"><span>{M.typCons}</span><span className="input"><input inputMode="decimal" autoComplete="off" value={info.typCons || ''} placeholder="7,0" onChange={(e) => put({ typCons: e.target.value })} /><i>l/100 km</i></span></label>
+            <div className="field"><span>{M.gearbox}</span><Segmented label={M.gearbox} value={info.gearbox || null} onChange={(v) => put({ gearbox: v })} options={[['manual', M.manual], ['auto', M.auto]]} /></div>
+            {info.gearbox === 'auto' && (
+              <label className="field field-wide"><span>{M.gearOil}</span>
+                <span className={`input${gear && !gear.km && !gear.months ? ' bad' : ''}`}><input inputMode="numeric" autoComplete="off" value={info.plan?.gearoil?.km ?? gearSug.km ?? ''} onChange={(e) => put({ plan: { ...info.plan, gearoil: { ...info.plan?.gearoil, km: +e.target.value.replace(/\D/g, '') || null } } })} /><i>km</i></span>
+                {!(info.plan?.gearoil?.km ?? gearSug.km) && <em>{M.gearOilNeeded(fmt.int(gearSug.km || 60000))}</em>}
+              </label>
+            )}
+          </div>
+          <p className="sub">{M.typConsHint}</p>
+        </section>}
 
         {tab === 'car' && <section>
           <h3>{M.value}</h3>

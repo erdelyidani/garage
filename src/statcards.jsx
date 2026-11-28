@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { aggregate, fuelSeries, monthKey, CATS } from './data.js'
 import { useApp, Icon } from './ui.jsx'
-import { Plot, Line, Legend, Trend, Donut, CountUp, niceScale } from './charts.jsx'
+import { Plot, Line, Legend, Trend, Donut, CountUp, niceScale, useWidth as useWidthLocal } from './charts.jsx'
 
 const sumRow = (r, cats) => cats.reduce((a, c) => a + r[c], 0)
 // The same number of months immediately before the first one shown.
@@ -181,5 +181,88 @@ export function Records({ entries }) {
         })}
       </ul>
     </section>
+  )
+}
+
+// Where the odometer is heading: a straight-line fit through the recent readings, carried three years on,
+// with a band that widens the further it looks. The band is the 80% range of the fit plus an allowance
+// for driving more or less than before.
+export function odoForecast(entries, now) {
+  const pts = []
+  let top = 0
+  for (const e of entries) { if (e.odo > 0 && e.odo >= top) { pts.push({ t: +e.date / 864e5, v: e.odo, date: e.date }); top = e.odo } }
+  if (pts.length < 4) return null
+  const today = +now / 864e5
+  const recent = pts.filter((p) => p.t >= today - 730)
+  const use = recent.length >= 4 && recent[recent.length - 1].t - recent[0].t >= 90 ? recent : pts
+  const n = use.length, span = use[n - 1].t - use[0].t
+  if (span < 60) return null
+  const mt = use.reduce((a, p) => a + p.t, 0) / n, mv = use.reduce((a, p) => a + p.v, 0) / n
+  const sxx = use.reduce((a, p) => a + (p.t - mt) ** 2, 0)
+  const b = use.reduce((a, p) => a + (p.t - mt) * (p.v - mv), 0) / sxx
+  if (!(b > 0)) return null
+  const a0 = mv - b * mt
+  const sd = Math.sqrt(use.reduce((a, p) => a + (p.v - (a0 + b * p.t)) ** 2, 0) / Math.max(1, n - 2))
+  const last = pts[pts.length - 1]
+  const at = (days) => {
+    const t = today + days
+    const fit = 1.28 * sd * Math.sqrt(1 + 1 / n + (t - mt) ** 2 / sxx)
+    const habit = 0.15 * b * days
+    return { days, v: last.v + b * (t - last.t), band: Math.sqrt(fit ** 2 + habit ** 2) }
+  }
+  const steps = Array.from({ length: 37 }, (_, i) => at((i * 1095) / 36))
+  const perYear = b * 365.25
+  const next = Math.ceil((last.v + 1) / 50000) * 50000
+  const reach = new Date(+now + ((next - last.v) / b) * 864e5)
+  return { pts, steps, perYear, last, years: [1, 2, 3].map((y) => ({ y, ...at(y * 365.25) })), next, reach: (next - last.v) / b <= 1095 ? reach : null, from: Math.max(pts[0].t, today - 730), today }
+}
+
+export function OdoForecast({ f }) {
+  const { t, fmt, now } = useApp()
+  const [ref, w] = useWidthLocal()
+  const H = 240, P = { l: 46, r: 16, t: 14, b: 26 }
+  const x0 = f.from, x1 = f.today + 1095
+  const shown = f.pts.filter((p) => p.t >= x0)
+  const vals = [...shown.map((p) => p.v), ...f.steps.flatMap((s) => [s.v - s.band, s.v + s.band])]
+  const sc = niceScale(Math.min(...vals), Math.max(...vals), 4)
+  const iw = Math.max(1, w - P.l - P.r), ih = H - P.t - P.b
+  const x = (d) => P.l + ((d - x0) / (x1 - x0)) * iw, y = (v) => P.t + ih - ((v - sc.lo) / (sc.hi - sc.lo)) * ih
+  const past = shown.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
+  const line = f.steps.map((s, i) => `${i ? 'L' : 'M'}${x(f.today + s.days).toFixed(1)},${y(s.v).toFixed(1)}`).join('')
+  const band = `${f.steps.map((s, i) => `${i ? 'L' : 'M'}${x(f.today + s.days).toFixed(1)},${y(s.v + s.band).toFixed(1)}`).join('')}${[...f.steps].reverse().map((s) => `L${x(f.today + s.days).toFixed(1)},${y(s.v - s.band).toFixed(1)}`).join('')}Z`
+  const y0 = now.getFullYear()
+  const ticks = []
+  for (let yr = y0 - 2; yr <= y0 + 3; yr++) { const d = +new Date(yr, 0, 1) / 864e5; if (d > x0 && d < x1) ticks.push({ d, yr }) }
+  return (
+    <div className="plot fc" ref={ref}>
+      {w > 0 && (
+        <svg width={w} height={H} role="img" aria-label={t.stats.odoFcTitle}>
+          <defs>
+            <linearGradient id="fc-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--accent)" stopOpacity=".34" /><stop offset="1" stopColor="var(--accent)" stopOpacity=".1" /></linearGradient>
+            <clipPath id="fc-clip"><rect x={x(f.today)} y="0" width={w} height={H} className="fc-wipe" /></clipPath>
+          </defs>
+          {sc.ticks.map((v) => <g key={v}><line className="grid" x1={P.l} x2={w - P.r} y1={y(v)} y2={y(v)} /><text className="tick" x={P.l - 8} y={y(v)} dy="0.32em" textAnchor="end">{fmt.compact(v)}</text></g>)}
+          {ticks.map((k) => <g key={k.yr}><line className="grid" x1={x(k.d)} x2={x(k.d)} y1={P.t} y2={P.t + ih} /><text className={`tick${k.yr > y0 ? '' : ' tick-year'}`} x={x(k.d)} y={H - 6} textAnchor="middle">{k.yr}</text></g>)}
+          <line className="fc-today" x1={x(f.today)} x2={x(f.today)} y1={P.t} y2={P.t + ih} />
+          <text className="tick tick-ref" x={x(f.today)} y={P.t + 10} dx="6">{t.tl.today}</text>
+          <g clipPath="url(#fc-clip)">
+            <path d={band} fill="url(#fc-band)" className="fc-band" />
+            <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="2 6" strokeLinecap="round" />
+            {f.years.map((p) => (
+              <g key={p.y} className="fc-mark" style={{ '--d': `${0.5 + p.y * 0.25}s` }}>
+                <line x1={x(f.today + p.days)} x2={x(f.today + p.days)} y1={y(p.v + p.band)} y2={y(p.v - p.band)} className="fc-err" />
+                <circle cx={x(f.today + p.days)} cy={y(p.v)} r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" style={{ '--glow': 'var(--accent)' }} className="on" />
+                <text className="tick fc-label" x={x(f.today + p.days)} y={y(p.v + p.band) - 8} textAnchor={p.y === 3 ? 'end' : 'middle'}>{fmt.compact(Math.round(p.v / 1000) * 1000)}</text>
+              </g>
+            ))}
+          </g>
+          <path d={past} className="draw" pathLength="1" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={x(f.last.t)} cy={y(f.last.v)} r="4.5" fill="var(--ink)" stroke="var(--surface)" strokeWidth="2" />
+        </svg>
+      )}
+      <ul className="fc-years">
+        {f.years.map((p) => <li key={p.y}><span className="label">{now.getFullYear() + p.y}. {fmt.month(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)}</span><b>{fmt.int(Math.round(p.v / 100) * 100)} km</b><span className="sub">± {fmt.int(Math.round(p.band / 100) * 100)}</span></li>)}
+      </ul>
+    </div>
   )
 }

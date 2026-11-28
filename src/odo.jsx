@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp, Icon } from './ui.jsx'
 import { useWidth, niceScale } from './charts.jsx'
+import { typicalCons, consBand } from './data.js'
 
 const PAD = { l: 46, r: 14, t: 16, b: 26 }
 const H = 280
@@ -60,6 +61,33 @@ export function OdoSheet({ onClose }) {
   }, [rows, vals, car.startOdo])
   const bad = useMemo(() => outOfOrder(rows, vals), [rows, vals])
   const changed = rows.filter((r) => (vals[r.id] || null) !== orig[r.id])
+  // Full-tank intervals whose consumption cannot be right, with the reading that would make each one fit
+  // the car's usual figure. Either end of the interval can be the wrong one, so both corrections are offered
+  // when they stay between the neighbouring readings.
+  const typ = useMemo(() => typicalCons(entries), [entries])
+  const fixes = useMemo(() => {
+    if (!typ) return []
+    const [lo, hi] = consBand(typ), out = []
+    const known = rows.map((r) => ({ id: r.id, t: +r.date, v: vals[r.id] })).filter((k) => k.v > 0)
+    const fits = (id, v) => { const i = known.findIndex((k) => k.id === id); return i >= 0 && v > (known[i - 1]?.v ?? 0) && v < (known[i + 1]?.v ?? Infinity) }
+    let from = null, acc = 0
+    for (const r of rows) {
+      if (r.type !== 'fuel') continue
+      const odo = vals[r.id], litres = r.litres
+      if (!(litres > 0) || !(odo > 0)) { from = null; acc = 0; continue }
+      if (r.full === false) { acc += litres; continue }
+      if (from && odo > from.odo) {
+        const L = acc + litres, cons = (L / (odo - from.odo)) * 100
+        if (cons < lo || cons > hi) {
+          const km = Math.round(((L / typ) * 100) / 10) * 10
+          out.push({ id: r.id, from, to: { id: r.id, odo, date: r.date }, L, cons, low: cons < lo,
+            setTo: fits(r.id, from.odo + km) ? from.odo + km : null, setFrom: fits(from.id, odo - km) ? odo - km : null })
+        }
+      }
+      from = { id: r.id, odo, date: r.date }; acc = 0
+    }
+    return out
+  }, [rows, vals, typ])
   const missing = rows.filter((r) => !(vals[r.id] > 0)).length
 
   const DAY = 864e5
@@ -241,6 +269,28 @@ export function OdoSheet({ onClose }) {
           </ul>
 
           {bad.size > 0 && <p className="odo-warn" role="status"><Icon name="alert" size={18} />{O.badNote(bad.size)}</p>}
+
+          {fixes.length > 0 && (
+            <section className="odo-fixes">
+              <h3>{O.fixTitle(fixes.length)}</h3>
+              <p className="sub">{O.fixHelp(fmt.n1(typ))}</p>
+              <ul>
+                {fixes.slice(0, 12).map((x) => (
+                  <li key={x.id}>
+                    <button className="fix-where" onClick={() => { pick(x.id, true); setView(clampView(+x.from.date - 30 * DAY, +x.to.date + 30 * DAY)) }}>
+                      <b>{fmt.dmy(x.from.date)} – {fmt.dmy(x.to.date)}</b>
+                      <span className="sub">{O.fixLine(fmt.int(x.to.odo - x.from.odo), fmt.n1(x.L), fmt.n1(x.cons))} {x.low ? O.fixLow : O.fixHigh}</span>
+                    </button>
+                    <div className="loc-actions">
+                      {x.setTo && <button className="chip" onClick={() => { put(x.id, x.setTo); pick(x.id, true) }}>{O.fixTo(fmt.dmy(x.to.date), fmt.int(x.setTo))}</button>}
+                      {x.setFrom && <button className="chip" onClick={() => { put(x.from.id, x.setFrom); pick(x.from.id, true) }}>{O.fixTo(fmt.dmy(x.from.date), fmt.int(x.setFrom))}</button>}
+                      {!x.setTo && !x.setFrom && <span className="sub">{O.fixNone}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <div className="odo-tools">
             <button type="button" className="chip-btn chip" disabled={!missing} onClick={() => setVals((s) => Object.fromEntries(rows.map((r, i) => [r.id, s[r.id] > 0 ? s[r.id] : est[i] > 0 ? Math.round(est[i] / STEP) * STEP : null])))}>{O.fill(missing)}</button>
