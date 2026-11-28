@@ -35,21 +35,34 @@ export function ExportSheet({ onClose }) {
   const preset = Object.keys(presets).find((k) => isoDay(presets[k][0]) === from && isoDay(presets[k][1]) === to)
   const toggle = (c) => setCats((cur) => (cur.includes(c) ? (cur.length > 1 ? cur.filter((x) => x !== c) : cur) : CATS.filter((x) => x === c || cur.includes(x))))
 
-  const run = async (how) => {
-    if (!rows.length || busy) return
+  // The file is built as soon as the choices settle, so a tap on Share or Download can hand it over at once.
+  const [file, setFile] = useState(null)   // null while preparing, then { name, blob } or { error }
+  const sig = [format, from, to, cats.join(), withFiles, st.lang, st.theme, car.id].join('|')
+  useEffect(() => {
+    setFile(null)
+    if (!rows.length) return
+    let live = true
+    const id = setTimeout(async () => {
+      try {
+        const blob = format === 'csv'
+          ? buildCsv(rows, { t, lang: st.lang, car })
+          : await buildPdf(rows, { t, fmt, car, from: range.from, to: range.to, cats, theme: st.theme, all: entries, files: withFiles ? files : [], tools: { openPdf, renderPage, blobOf } })
+        const name = `${X.file}-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from || 'start'}_${to}.${format}`
+        if (live) setFile({ name, blob })
+      } catch (e) { console.error(e); if (live) setFile({ error: true }) }
+    }, 300)
+    return () => { live = false; clearTimeout(id) }
+  }, [sig, entries])
+  const ready = !!file?.blob
+
+  const run = (how) => {
+    if (!ready || busy) return
     setBusy(true)
-    try {
-      await new Promise((r) => setTimeout(r, 30))
-      const blob = format === 'csv'
-        ? buildCsv(rows, { t, lang: st.lang, car })
-        : await buildPdf(rows, { t, fmt, car, from: range.from, to: range.to, cats, theme: st.theme, all: entries, files: withFiles ? files : [], tools: { openPdf, renderPage, blobOf } })
-      const name = `${X.file}-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from || 'start'}_${to}.${format}`
-      const res = await deliver(name, blob, how)
+    deliver(file.name, file.blob, how).then((res) => {
       if (res === 'saved') { setToast(X.saved); onClose() }
       else if (res === 'shared') { setToast(X.shared); onClose() }
       else if (res === 'failed') setToast(X.failed)
-    } catch { setToast(X.failed) }
-    setBusy(false)
+    }).finally(() => setBusy(false))
   }
 
   return (
@@ -93,9 +106,10 @@ export function ExportSheet({ onClose }) {
         )}
 
         <p className="export-count" aria-live="polite">{rows.length ? X.count(rows.length, fmt.money(total)) : X.none}</p>
+        {file?.error && <p className="export-err" role="alert">{X.buildFailed}</p>}
         <footer>
-          {share && <button className="btn" disabled={!rows.length || busy} onClick={() => run('share')}><Icon name="share" size={20} />{X.share}</button>}
-          <button className="btn btn-primary" disabled={!rows.length || busy} onClick={() => run('download')}><Icon name="download" size={20} />{busy ? X.working : X.download}</button>
+          {share && <button className="btn" disabled={!ready || busy} onClick={() => run('share')}><Icon name="share" size={20} />{X.share}</button>}
+          <button className="btn btn-primary" disabled={!ready || busy} onClick={() => run('download')}><Icon name="download" size={20} />{rows.length && !file ? X.working : X.download}</button>
         </footer>
       </div>
     </div>

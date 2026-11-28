@@ -9,28 +9,48 @@ let viewerSaveP
 const viewerSave = () => (viewerSaveP ||= globalThis.claude?.use ? globalThis.claude.use('downloads').catch(() => null) : null) || Promise.resolve(null)
 viewerSave()
 
+// The fonts arrive either inlined (the single-file preview) or as separate files (the hosted app).
+const fontCache = new Map()
+function fontData(src) {
+  if (src.startsWith('data:')) return Promise.resolve(src.split(',')[1])
+  if (!fontCache.has(src)) {
+    fontCache.set(src, fetch(src).then((r) => { if (!r.ok) throw new Error(`font ${r.status}`); return r.arrayBuffer() }).then((buf) => {
+      const b = new Uint8Array(buf); let out = ''
+      for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000))
+      return btoa(out)
+    }).catch((e) => { fontCache.delete(src); throw e }))
+  }
+  return fontCache.get(src)
+}
+
 export const canShare = () => {
   try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }) } catch { return false }
 }
 
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
 // Returns 'saved', 'shared', 'declined' or 'failed'.
-export async function deliver(filename, blob, how) {
-  if (how === 'share') {
-    try { await navigator.share({ files: [new File([blob], filename, { type: blob.type })], title: filename }); return 'shared' }
-    catch (e) { return e?.name === 'AbortError' ? 'declined' : 'failed' }
+// Phones only allow sharing and saving straight from a tap, so the file must be ready before this is called
+// and nothing may be awaited before the share sheet or the download starts.
+export function deliver(filename, blob, how) {
+  // On iPhone and iPad the share sheet is the dependable way to save a file ("Save to Files").
+  if (how === 'share' || (isIOS() && canShare())) {
+    let p
+    try { p = navigator.share({ files: [new File([blob], filename, { type: blob.type })], title: filename }) }
+    catch (e) { console.error(e); return Promise.resolve('failed') }
+    return p.then(() => 'shared', (e) => { if (e?.name !== 'AbortError') console.error(e); return e?.name === 'AbortError' ? 'declined' : 'failed' })
   }
-  const dl = await viewerSave()
-  if (dl) {
-    try { await dl.save({ filename, data: blob }); return 'saved' }
-    catch (e) { return e?.code === 'declined' ? 'declined' : 'failed' }
+  const link = () => {
+    try {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob); a.download = filename
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+      return 'saved'
+    } catch (e) { console.error(e); return 'failed' }
   }
-  try {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob); a.download = filename
-    document.body.appendChild(a); a.click(); a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-    return 'saved'
-  } catch { return 'failed' }
+  if (!globalThis.claude?.use) return Promise.resolve(link())
+  return viewerSave().then((dl) => (dl ? dl.save({ filename, data: blob }).then(() => 'saved', (e) => (e?.code === 'declined' ? 'declined' : 'failed')) : link()))
 }
 
 export function selectEntries(entries, { from, to, cats }) {
@@ -97,8 +117,9 @@ export async function buildPdf(rows, { t, fmt, car, from, to, cats, theme, all, 
   const X = t.exp
   const c = palette(theme)
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  doc.addFileToVFS('Inter-Regular.ttf', regular.split(',')[1]); doc.addFont('Inter-Regular.ttf', 'Inter', 'normal')
-  doc.addFileToVFS('Inter-Bold.ttf', bold.split(',')[1]); doc.addFont('Inter-Bold.ttf', 'Inter', 'bold')
+  const [fr, fb] = await Promise.all([fontData(regular), fontData(bold)])
+  doc.addFileToVFS('Inter-Regular.ttf', fr); doc.addFont('Inter-Regular.ttf', 'Inter', 'normal')
+  doc.addFileToVFS('Inter-Bold.ttf', fb); doc.addFont('Inter-Bold.ttf', 'Inter', 'bold')
   const W = 210, H = 297, M = 14, IW = W - 2 * M
   const clean = (s) => String(s).replace(/[  ]/g, ' ').replace(/−/g, '-')
   const text = (s, x, y, o = {}) => {
@@ -119,7 +140,7 @@ export async function buildPdf(rows, { t, fmt, car, from, to, cats, theme, all, 
   text(X.report, W - M, 15, { size: 9, color: [255, 255, 255], align: 'right' })
   text(`${car.make} ${car.name}`, M, 28, { size: 22, bold: true, color: [255, 255, 255] })
   const period = `${from ? fmt.date(from) : (rows[0] ? fmt.date(rows[0].date) : '')} – ${fmt.date(to || new Date())}`
-  text(`${car.year}, ${car.plate}`, M, 35, { size: 9, color: [255, 255, 255] })
+  text([car.year, car.plate].filter(Boolean).join(", "), M, 35, { size: 9, color: [255, 255, 255] })
   text(period, W - M, 35, { size: 9, color: [255, 255, 255], align: 'right' })
 
   // summary

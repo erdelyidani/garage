@@ -840,3 +840,12 @@ ol { margin: 0; padding: 0; list-style: none; }
 .odo-list li.bad .input { border-color: var(--crit); }
 .odosheet footer { position: sticky; bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); margin: 0 calc(-1 * var(--s4)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
 @media (min-width: 620px) { .odosheet { width: min(760px, 100%); } .odosheet footer { bottom: calc(-1 * var(--s6)); margin: 0 calc(-1 * var(--s6)); padding: var(--s4) var(--s6); } }
+
+.export-err { color: var(--crit-ink); font-size: var(--t-foot); }
+
+.odo-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.odo-zoom .icon-btn { width: 40px; height: 40px; border: 1px solid var(--line); color: var(--ink); }
+.odo-zoom .chip { color: var(--ink); }
+.odo-zoom :disabled { opacity: .4; }
+.odo-zoom .sub { flex: 1 1 12em; font-size: var(--t-foot); }
+.odoplot svg { cursor: grab; }

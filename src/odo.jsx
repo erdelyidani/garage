@@ -41,6 +41,10 @@ export function OdoSheet({ onClose }) {
   const [frozen, setFrozen] = useState(null)   // the scale is held still while a point is dragged
   const [ref, w] = useWidth()
   const drag = useRef(null)
+  const [view, setView] = useState(null)   // the visible stretch of time, [from, to]; null shows everything
+  const touch = useRef(new Map())
+  const gest = useRef(null)
+  const svgRef = useRef(null)
   const listRef = useRef(null)
 
   useEffect(() => {
@@ -54,16 +58,29 @@ export function OdoSheet({ onClose }) {
   const changed = rows.filter((r) => (vals[r.id] || null) !== orig[r.id])
   const missing = rows.filter((r) => !(vals[r.id] > 0)).length
 
-  const t0 = rows.length ? +rows[0].date : 0, t1 = rows.length ? +rows[rows.length - 1].date : 1
+  const DAY = 864e5
+  const f0 = rows.length ? +rows[0].date : 0, f1 = rows.length ? Math.max(+rows[rows.length - 1].date, f0 + DAY) : 1
+  const [t0, t1] = view || [f0, f1]
+  const MIN = Math.min(f1 - f0, 21 * DAY)
+  const clampView = (a, b) => {
+    let span = Math.max(MIN, Math.min(f1 - f0, b - a))
+    if (span >= f1 - f0 - DAY) return null
+    a = Math.max(f0, Math.min(f1 - span, a))
+    return [a, a + span]
+  }
+  const zoomAt = (factor, at = (t0 + t1) / 2) => setView(clampView(at - (at - t0) * factor, at + (t1 - at) * factor))
+  const inView = (r) => +r.date >= t0 - 1 && +r.date <= t1 + 1
   const live = useMemo(() => {
-    const all = est.filter((v) => v > 0)
+    let all = rows.map((r, i) => (inView(r) ? est[i] : 0)).filter((v) => v > 0)
+    if (!all.length) all = est.filter((v) => v > 0)
     if (!all.length) return niceScale(0, 1000)
     const lo = Math.min(...all), hi = Math.max(...all), pad = Math.max(500, (hi - lo) * 0.08)
     return niceScale(Math.max(0, lo - pad), hi + pad, 4)
-  }, [est])
+  }, [est, t0, t1])
   const sc = frozen || live
   const iw = Math.max(1, w - PAD.l - PAD.r), ih = H - PAD.t - PAD.b
-  const x = (d) => PAD.l + (t1 === t0 ? iw / 2 : ((+d - t0) / (t1 - t0)) * iw)
+  const x = (d) => PAD.l + ((+d - t0) / (t1 - t0)) * iw
+  const unX = (px) => t0 + ((px - PAD.l) / iw) * (t1 - t0)
   const y = (v) => PAD.t + ih - ((v - sc.lo) / (sc.hi - sc.lo)) * ih
   const unY = (py) => sc.lo + ((PAD.t + ih - py) / ih) * (sc.hi - sc.lo)
 
@@ -88,7 +105,50 @@ export function OdoSheet({ onClose }) {
     const v = Math.round(unY(Math.max(PAD.t, Math.min(PAD.t + ih, e.clientY - d.box.top))) / STEP) * STEP
     put(d.id, Math.max(1, v))
   }
-  const up = () => { drag.current = null; setFrozen(null) }
+  const up = (e) => {
+    drag.current = null; setFrozen(null)
+    if (e) touch.current.delete(e.pointerId)
+    gest.current = null
+  }
+  // On the empty part of the chart: one finger moves through time, two fingers zoom.
+  const bgDown = (e) => {
+    if (drag.current || e.target.closest?.('.odo-pt')) return
+    touch.current.set(e.pointerId, e.clientX)
+    const xs = [...touch.current.values()]
+    const box = e.currentTarget.getBoundingClientRect()
+    gest.current = { t0, t1, box, xs, cx: xs.reduce((a, b) => a + b, 0) / xs.length, dist: xs.length > 1 ? Math.abs(xs[0] - xs[1]) : 0 }
+  }
+  const bgMove = (e) => {
+    if (drag.current) return move(e)
+    const g = gest.current
+    if (!g || !touch.current.has(e.pointerId)) return
+    touch.current.set(e.pointerId, e.clientX)
+    const xs = [...touch.current.values()], cx = xs.reduce((a, b) => a + b, 0) / xs.length
+    const span = g.t1 - g.t0, perPx = span / iw
+    if (xs.length > 1 && g.dist > 10) {
+      const k = Math.max(0.05, Math.abs(xs[0] - xs[1])) / g.dist
+      const at = g.t0 + ((g.cx - g.box.left - PAD.l) / iw) * span
+      const ns = span / k, a = at - ((cx - g.box.left - PAD.l) / iw) * ns
+      setView(clampView(a, a + ns))
+    } else if (xs.length === 1 && view && Math.abs(cx - g.cx) > 4) {
+      const a = g.t0 - (cx - g.cx) * perPx
+      setView(clampView(a, a + span))
+    }
+  }
+  // Trackpad pinch and Ctrl + wheel zoom, a sideways swipe moves through time.
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    const onWheel = (e) => {
+      const zoom = e.ctrlKey || e.metaKey, side = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      if (!zoom && !(side && view)) return
+      e.preventDefault()
+      if (zoom) zoomAt(Math.exp(e.deltaY * 0.01), unX(e.clientX - el.getBoundingClientRect().left))
+      else { const d = (e.deltaX / iw) * (t1 - t0); setView(clampView(t0 + d, t1 + d)) }
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
   const key = (r, i) => (e) => {
     const by = { ArrowUp: 100, ArrowDown: -100, PageUp: 1000, PageDown: -1000 }[e.key]
     if (!by) return
@@ -99,9 +159,13 @@ export function OdoSheet({ onClose }) {
   const years = useMemo(() => {
     const out = []
     if (!rows.length) return out
-    for (let yr = rows[0].date.getFullYear() + 1; yr <= rows[rows.length - 1].date.getFullYear(); yr++) out.push(new Date(yr, 0, 1))
+    const months = (t1 - t0) / (30.4 * DAY), step = months > 30 ? 12 : months > 14 ? 6 : months > 7 ? 3 : months > 3.5 ? 2 : 1
+    const a = new Date(t0)
+    for (let d = new Date(a.getFullYear(), a.getMonth() + 1, 1); +d <= t1; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      if (d.getMonth() % step === 0) out.push({ d, label: d.getMonth() === 0 || step === 12 ? String(d.getFullYear()) : fmt.month(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`), year: d.getMonth() === 0 })
+    }
     return out
-  }, [rows])
+  }, [rows, t0, t1])
   const path = rows.map((r, i) => `${i ? 'L' : 'M'}${x(r.date).toFixed(1)},${y(est[i]).toFixed(1)}`).join('')
   const si = rows.findIndex((r) => r.id === sel)
   const selRow = si >= 0 ? rows[si] : null
@@ -124,21 +188,22 @@ export function OdoSheet({ onClose }) {
         {!rows.length ? <p className="sub">{O.empty}</p> : <>
           <div className="odoplot" ref={ref}>
             {w > 0 && (
-              <svg width={w} height={H} role="group" aria-label={O.title} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+              <svg ref={svgRef} width={w} height={H} role="group" aria-label={O.title} onPointerDown={bgDown} onPointerMove={bgMove} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { touch.current.delete(e.pointerId) }}>
                 {sc.ticks.map((v) => (
                   <g key={v}>
                     <line className="grid" x1={PAD.l} x2={w - PAD.r} y1={y(v)} y2={y(v)} />
                     <text className="tick" x={PAD.l - 8} y={y(v) + 4} textAnchor="end">{fmt.compact(v)}</text>
                   </g>
                 ))}
-                {years.map((d) => (
+                {years.map(({ d, label, year }) => (
                   <g key={+d}>
                     <line className="grid" x1={x(d)} x2={x(d)} y1={PAD.t} y2={PAD.t + ih} />
-                    <text className="tick tick-year" x={x(d)} y={H - 6} textAnchor="middle">{d.getFullYear()}</text>
+                    <text className={`tick${year ? ' tick-year' : ''}`} x={x(d)} y={H - 6} textAnchor="middle">{label}</text>
                   </g>
                 ))}
-                <path className="odo-line" d={path} />
-                {rows.map((r, i) => [r, i]).sort((a, b) => (vals[a[0].id] > 0) - (vals[b[0].id] > 0) || (a[0].id === sel) - (b[0].id === sel)).map(([r, i]) => {
+                <clipPath id="odo-clip"><rect x={PAD.l} y="0" width={iw} height={H} /></clipPath>
+                <path className="odo-line" d={path} clipPath="url(#odo-clip)" />
+                {rows.map((r, i) => [r, i]).sort((a, b) => (vals[a[0].id] > 0) - (vals[b[0].id] > 0) || (a[0].id === sel) - (b[0].id === sel)).filter(([r]) => inView(r)).map(([r, i]) => {
                   const has = vals[r.id] > 0
                   const cls = `odo-pt${has ? '' : ' est'}${bad.has(r.id) ? ' bad' : ''}${sel === r.id ? ' on' : ''}${(vals[r.id] || null) !== orig[r.id] ? ' edited' : ''}`
                   return (
@@ -151,13 +216,19 @@ export function OdoSheet({ onClose }) {
                     </g>
                   )
                 })}
-                {selRow && (() => {
+                {selRow && inView(selRow) && (() => {
                   const px = x(selRow.date), py = y(est[si]), label = `${fmt.int(est[si])} km`
                   const tw = label.length * 7.4 + 16, bx = Math.max(PAD.l, Math.min(w - PAD.r - tw, px - tw / 2)), by = py > PAD.t + 40 ? py - 38 : py + 14
                   return <g className="odo-tip" pointerEvents="none"><rect x={bx} y={by} width={tw} height="24" rx="8" /><text x={bx + tw / 2} y={by + 16} textAnchor="middle">{label}</text></g>
                 })()}
               </svg>
             )}
+          </div>
+          <div className="odo-zoom">
+            <button type="button" className="icon-btn" aria-label={O.zoomOut} title={O.zoomOut} disabled={!view} onClick={() => zoomAt(2)}><Icon name="minus" size={20} /></button>
+            <button type="button" className="icon-btn" aria-label={O.zoomIn} title={O.zoomIn} disabled={t1 - t0 <= MIN} onClick={() => zoomAt(0.5, selRow && inView(selRow) ? +selRow.date : undefined)}><Icon name="plus" size={20} /></button>
+            <button type="button" className="chip" disabled={!view} onClick={() => setView(null)}>{O.zoomAll}</button>
+            <span className="sub">{view ? `${fmt.dmy(new Date(t0))} – ${fmt.dmy(new Date(t1))}` : O.zoomHint}</span>
           </div>
           <ul className="odo-key">
             <li><i className="k-known" />{O.logged}</li>
