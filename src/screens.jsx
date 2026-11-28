@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
 import { aggregate, rangeMonths, forecast, reminders, places, monthKey, CATS } from './data.js'
+import { remindersIcs } from './tools.js'
+import { deliver } from './export.js'
+import { LegalSheet } from './legal.jsx'
 import { MapView } from './geo.jsx'
 import { tagStats, compareCars, trueCost } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
@@ -37,12 +40,42 @@ export function Stats() {
   const [cats, setCats] = useState(CATS)
   const [hover, setHover] = useState(null)
   const [picked, setPicked] = useState(null)
-  const months = useMemo(() => rangeMonths(range, entries, now), [range, entries, now])
+  // A zoomed view is a window [from, to] into the whole history; the presets clear it.
+  const all = useMemo(() => rangeMonths('all', entries, now), [entries, now])
+  const [win, setWin] = useState(null)
+  const months = useMemo(() => (win ? all.slice(win[0], win[1] + 1) : rangeMonths(range, entries, now)), [win, all, range, entries, now])
+  const span = () => { const a = Math.max(0, all.indexOf(months[0])); return [a, Math.min(all.length - 1, a + months.length - 1)] }
+  const zoom = (dir, at) => {
+    const [a, b] = span(), n = b - a + 1
+    const nn = Math.max(3, Math.min(all.length, dir < 0 ? Math.floor(n / 1.5) : Math.ceil(n * 1.5)))
+    if (nn === n) return
+    const c = at != null ? a + at : (a + b) / 2
+    const na = Math.max(0, Math.min(all.length - nn, Math.round(c - ((c - a) * nn) / n)))
+    setPicked(null); setWin([na, na + nn - 1])
+  }
+  const pan = (dir) => {
+    const [a, b] = span(), n = b - a + 1, step = Math.max(1, Math.round(n / 4)) * dir
+    const na = Math.max(0, Math.min(all.length - n, a + step))
+    if (na !== a) setWin([na, na + n - 1])
+  }
+  const canIn = months.length > 3, canOut = months.length < all.length
   const agg = useMemo(() => aggregate(entries, months), [entries, months])
   const fc = useMemo(() => forecast(entries, now), [entries, now])
   const S = t.stats
   const spots = useMemo(() => places(agg.fills), [agg])
   const M = t.more
+  // Stations by the average price actually paid there, and what filling up only at the cheapest would have saved.
+  const priced = useMemo(() => {
+    const m = new Map()
+    for (const p of spots) {
+      if (!p.ppl || !p.name) continue
+      const x = m.get(p.name) || { key: p.name, name: p.name, litres: 0, paid: 0, count: 0 }
+      x.litres += p.litres; x.paid += p.priced; x.count += p.count; m.set(p.name, x)
+    }
+    return [...m.values()].map((x) => ({ ...x, ppl: x.paid / x.litres })).sort((a, b) => a.ppl - b.ppl).slice(0, 6)
+  }, [spots])
+  const saving = priced.length > 1 ? Math.round(priced.reduce((a, p) => a + (p.ppl - priced[0].ppl) * p.litres, 0)) : 0
+  const anyEst = agg.measured.some((f) => f.consEst)
   const tags = useMemo(() => tagStats(entries, months), [entries, months])
   const versus = useMemo(() => (cars.length > 1 ? compareCars(cars, entriesOf, months) : []), [cars, months, st.added])
   const info = st.info?.[car.id] || {}
@@ -55,6 +88,7 @@ export function Stats() {
     picked: picked && list.indexOf(picked) >= 0 ? list.indexOf(picked) : null,
     onActive: (i) => setHover(i == null ? null : list[i]),
     onPick: (i) => setPicked((p) => (p === list[i] ? null : list[i])),
+    ...(list === months ? { onZoom: zoom, onPan: pan } : {}),
   })
   const toggle = (c) => setCats((cur) => (cur.includes(c) ? (cur.length > 1 ? cur.filter((x) => x !== c) : cur) : CATS.filter((x) => x === c || cur.includes(x))))
 
@@ -84,7 +118,14 @@ export function Stats() {
         </div>
         <div className="filters">
           <div className="only-phone"><CarPicker /></div>
-          <Segmented label={S.rangeLabel} value={range} onChange={(v) => { setRange(v); setPicked(null) }} options={Object.entries(S.range)} />
+          <Segmented label={S.rangeLabel} value={win ? null : range} onChange={(v) => { setRange(v); setWin(null); setPicked(null) }} options={Object.entries(S.range)} />
+          <div className="zoombar" role="group" aria-label={S.zoom}>
+            <button className="icon-btn" aria-label={S.earlier} title={S.earlier} disabled={!win || win[0] === 0} onClick={() => pan(-1)}><Icon name="chevron" size={20} /></button>
+            <button className="icon-btn" aria-label={t.odo.zoomOut} title={t.odo.zoomOut} disabled={!canOut} onClick={() => zoom(1)}><Icon name="minus" size={20} /></button>
+            <button className="icon-btn" aria-label={t.odo.zoomIn} title={t.odo.zoomIn} disabled={!canIn} onClick={() => zoom(-1, picked ? months.indexOf(picked) : null)}><Icon name="plus" size={20} /></button>
+            <button className="icon-btn" aria-label={S.later} title={S.later} disabled={!win || win[1] === all.length - 1} onClick={() => pan(1)}><Icon name="chevron" size={20} /></button>
+            <span className="sub">{fmt.monthLong(months[0])} – {fmt.monthLong(months[months.length - 1])}</span>
+          </div>
           <div className="chips" role="group" aria-label={S.catLabel}>
             {CATS.map((c) => (
               <button key={c} className={`chip${cats.includes(c) ? ' on' : ''}`} aria-pressed={cats.includes(c)} onClick={() => toggle(c)}>
@@ -117,7 +158,7 @@ export function Stats() {
             )}
           </div>
 
-          <div className="grid" key={range}>
+          <div className="grid" key={win ? 'win' : range}>
             <ChartCard wide title={S.spendTitle} figure={fmt.money(total / months.length)} unit={S.perMonth}
               note={topMonth && rowTotal(topMonth) > 0 ? S.spendNote(fmt.monthLong(topMonth.key), fmt.money(rowTotal(topMonth))) : null}
               legend={<Legend items={cats.map((c) => ({ label: t.cat[c], color: `var(--c-${c})`, value: fmt.money(agg.totals[c]) }))} />}>
@@ -145,8 +186,23 @@ export function Stats() {
               </>)}
             </ChartCard>
 
+            {priced.length > 1 && (
+              <ChartCard title={M.stationPrices} figure={fmt.n1(priced[0].ppl)} unit="Ft/l" note={saving > 0 ? M.stationSaving(priced[0].name, fmt.money(saving)) : null}>
+                <ol className="place-list price-list">
+                  {priced.map((p) => (
+                    <li key={p.key}>
+                      <span className="place-bar" style={{ '--w': `${(p.ppl / priced[priced.length - 1].ppl) * 100}%` }} />
+                      <span className="row-title">{p.name}</span>
+                      <span className="row-sub">{t.loc.visits(p.count)}{p === priced[0] ? `, ${M.cheapest}` : `, +${fmt.n1(p.ppl - priced[0].ppl)} Ft/l`}</span>
+                      <b>{fmt.n1(p.ppl)} Ft/l</b>
+                    </li>
+                  ))}
+                </ol>
+              </ChartCard>
+            )}
+
             <ChartCard title={S.consTitle} figure={agg.avgCons != null ? fmt.n1(agg.avgCons) : '–'} unit="l/100 km"
-              note={agg.best != null ? S.consNote(fmt.n1(agg.best), fmt.n1(agg.worst)) : null}>
+              note={[agg.best != null ? S.consNote(fmt.n1(agg.best), fmt.n1(agg.worst)) : null, anyEst ? S.consEst : null].filter(Boolean).join(' ') || null}>
               <Plot {...link(months)} scale={consScale} yFmt={fmt.n1} label={S.consTitle}
                 tooltip={(i) => { const c = monthCons(agg.rows[i]); return <TipRows title={fmt.monthLong(months[i])} rows={[[S.consTitle, c != null ? `${fmt.n1(c)} l/100 km` : '–'], [S.fillUps(agg.rows[i].fills.length), '']]} /> }}>
                 {(s) => (<>
@@ -286,11 +342,12 @@ export function Log() {
 }
 
 export function Reminders() {
-  const { t, fmt, car, entries, now, st } = useApp()
+  const { t, fmt, car, entries, now, st, setToast } = useApp()
+  const toCal = () => deliver(`garage-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`, remindersIcs(rem.list, car, t), 'download').then((r) => r === 'failed' && setToast(t.exp.failed))
   const rem = useMemo(() => reminders(car, entries, now, st.info?.[car.id]?.docs), [car, entries, now, st.info])
   return (
     <div className="page reminders">
-      <header className="page-head"><h1>{t.rem.title}</h1><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>
+      <header className="page-head"><div className="head-row"><h1>{t.rem.title}</h1><button className="btn btn-small" onClick={toCal}><Icon name="clock" size={18} />{t.rem.toCal}</button></div><div className="filters"><div className="only-phone"><CarPicker /></div></div></header>
       <ul className="rem-list">
         {rem.list.map((r) => (
           <li key={r.id} className="card rem">
@@ -304,7 +361,7 @@ export function Reminders() {
           </li>
         ))}
       </ul>
-      <p className="foot-note">{t.rem.note}</p>
+      <p className="foot-note">{t.rem.note} {t.rem.calNote}</p>
     </div>
   )
 }
@@ -312,6 +369,7 @@ export function Reminders() {
 export function Settings() {
   const { t, st, set, swap, mode, setToast, resetMine, openExport, signedIn, email, signOut } = useApp()
   const S = t.set
+  const [legal, setLegal] = useState(null)
   return (
     <div className="page settings">
       <header className="page-head"><h1>{S.title}</h1></header>
@@ -337,6 +395,12 @@ export function Settings() {
         <Segmented label={S.language} value={st.lang} onChange={(v) => set({ lang: v })} options={[['en', 'English'], ['hu', 'Magyar']]} />
         <h3>{S.units}</h3>
         <p>{S.unitsValue}</p>
+        <h3>{S.estimates}</h3>
+        <label className="switch">
+          <input type="checkbox" checked={st.estLitres !== false} onChange={(e) => set({ estLitres: e.target.checked })} />
+          <span className="switch-track" aria-hidden="true" />
+          <span className="switch-text"><b>{S.estLitres}</b><small>{S.estLitresHint}</small></span>
+        </label>
       </section>
       <section className="card">
         <h2>{S.data}</h2>
@@ -347,7 +411,9 @@ export function Settings() {
         {signedIn ? <AccountTools /> : <p>{S.accountNote}</p>}
         <h3>{S.privacy}</h3>
         <p>{signedIn ? S.privacyCloud : S.privacyNote}</p>
+        <div className="loc-actions"><button className="btn btn-small" onClick={() => setLegal('privacy')}>{t.legal.privacy}</button><button className="btn btn-small" onClick={() => setLegal('terms')}>{t.legal.terms}</button></div>
       </section>
+      {legal && <LegalSheet page={legal} onClose={() => setLegal(null)} />}
     </div>
   )
 }

@@ -122,18 +122,25 @@ function TagField({ value, onChange }) {
   )
 }
 
-export function EntrySheet({ onClose }) {
-  const { t, fmt, car, entries, now, addEntry, addRecur, setToast, openOdo } = useApp()
+export function EntrySheet({ onClose, initial }) {
+  const { t, fmt, car, entries: allEntries, now, addEntry, editEntry, addRecur, setToast, openOdo } = useApp()
+  // While an entry is edited it is left out of the checks it would otherwise fail against itself.
+  const entries = useMemo(() => (initial ? allEntries.filter((e) => e.id !== initial.id) : allEntries), [allEntries, initial])
   const M = t.more
   const F = t.fuel, E = t.entry
   const fs = useMemo(() => entries.filter((e) => e.type === 'fuel'), [entries])
   const lastOdo = Math.max(car.startOdo || 0, ...entries.map((e) => e.odo || 0))
   const lastFuel = fs[fs.length - 1]
-  const [type, setType] = useState('fuel')
-  const [f, setF] = useState({ date: isoDay(now), odo: '', litres: '', total: '', full: true, station: '', kind: 'oil', costKind: 'insurance', workshop: '', note: '' })
+  const [type, setType] = useState(initial?.type || 'fuel')
+  const str = (v) => (v > 0 ? String(v).replace('.', ',') : '')
+  const [f, setF] = useState(() => (initial ? {
+    date: isoDay(initial.date), odo: str(initial.odo), litres: initial.litresEst ? '' : str(initial.litres), total: str(initial.amount), full: initial.full !== false, station: initial.station || '',
+    kind: initial.type === 'service' ? initial.kind : 'oil', costKind: initial.type === 'cost' ? initial.kind : 'insurance', workshop: initial.workshop || '', note: initial.note || '',
+  } : { date: isoDay(now), odo: '', litres: '', total: '', full: true, station: '', kind: 'oil', costKind: 'insurance', workshop: '', note: '' }))
   const [files, setFiles] = useState([])
-  const [loc, setLoc] = useState(null)
-  const [tag, setTag] = useState('')
+  const [loc, setLoc] = useState(initial?.loc || null)
+  const [tag, setTag] = useState(initial?.tag || '')
+  const [dupOk, setDupOk] = useState(false)
   const [repeat, setRepeat] = useState('none')
   const [cur, setCur] = useState('HUF')
   const [rate, setRate] = useState(1)   // forints per unit of the chosen currency; null while unknown
@@ -184,18 +191,18 @@ export function EntrySheet({ onClose }) {
   const afterAll = entries.filter((e) => e.odo > 0 && +e.date > day).map((e) => e.odo)
   const after = afterAll.length ? Math.min(...afterAll) : null
   const loose = after != null && before >= after   // the log itself is out of order here, so it cannot set limits
-  const odoErr = odo == null || odo <= 0 ? F.errOdoMin(fmt.int(before))
+  const odoErr = odo == null || odo <= 0 ? (initial ? null : F.errOdoMin(fmt.int(before)))
     : loose ? null
       : odo < before || (after != null && odo > after) ? (after != null ? F.errOdoRange(fmt.int(before), fmt.int(after)) : F.errOdoMin(fmt.int(before))) : null
   const err = type === 'fuel' ? {
     odo: odoErr,
-    litres: litres == null || litres <= 0 ? F.errLitres : litres > car.tank * 1.05 ? F.errTank(car.tank) : null,
+    litres: litres == null || litres <= 0 ? (initial ? null : F.errLitres) : litres > car.tank * 1.05 ? F.errTank(car.tank) : null,
     total: paid == null || paid <= 0 ? F.errTotal : total == null ? E.rateMissing : null,
   } : { total: paid == null || paid <= 0 ? E.errAmount : total == null ? E.rateMissing : null }
   const ok = !Object.values(err).some(Boolean)
-  const id = useRef(newId()).current
+  const id = useRef(initial?.id || newId()).current
   const draft = !ok ? null : type === 'fuel'
-    ? { id, type, kind: 'fuel', cat: 'fuel', date: f.date, odo, litres, amount: Math.round(total), full: f.full, station: f.station.trim(), note: origNote }
+    ? { id, type, kind: 'fuel', cat: 'fuel', date: f.date, odo: odo > 0 ? odo : null, litres: litres > 0 ? litres : null, amount: Math.round(total), full: f.full, station: f.station.trim(), note: origNote || (initial?.type === 'fuel' ? initial.note || '' : '') }
     : type === 'service'
       ? { id, type, kind: f.kind, cat: 'maint', date: f.date, odo: odo || null, amount: Math.round(total), workshop: f.workshop.trim(), note: withOrig(f.note.trim()) }
       : { id, type, kind: f.costKind, cat: KIND_CAT[f.costKind], date: f.date, amount: Math.round(total), note: withOrig(f.note.trim()) }
@@ -204,14 +211,28 @@ export function EntrySheet({ onClose }) {
     return fuelSeries(mergeEntries({ entries }, [draft])).find((r) => r.id === id)?.cons ?? null
   }, [type, draft?.odo, draft?.litres, draft?.full, entries])
   const show = (k) => tried && err[k]
+  // The same kind of entry with the same amount on the same day is almost always a double entry.
+  const twin = draft && entries.find((e) => e.kind === draft.kind && e.amount === draft.amount && isoDay(e.date) === draft.date)
   const submit = (e) => {
     e.preventDefault(); setTried(true)
     if (!ok) return
+    if (twin && !dupOk) return setDupOk(true)
+    if (initial) {
+      editEntry({ station: '', workshop: '', note: '', odo: null, litres: null, full: null, ...draft, loc: loc || undefined, tag: tag.trim() || undefined })
+      setToast(E.updated)
+      return onClose()
+    }
     addEntry({ ...draft, ...(loc ? { loc } : {}), ...(tag.trim() ? { tag: tag.trim() } : {}) }, files)
     if (type === 'cost' && repeat !== 'none') addRecur({ id: newId(), carId: car.id, kind: draft.kind, cat: draft.cat, amount: draft.amount, note: draft.note, every: repeat, next: nextDate(draft.date, repeat) })
     setToast(type === 'fuel' ? F.saved : E.saved)
     onClose()
   }
+  // The stations used most often, offered as one-tap choices.
+  const favs = useMemo(() => {
+    const m = new Map()
+    for (const e of fs) if (e.station) { const x = m.get(e.station) || { name: e.station, n: 0, loc: null }; x.n++; if (e.loc) x.loc = e.loc; m.set(e.station, x) }
+    return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 3)
+  }, [fs])
   const Field = ({ k, label, unit, mode = 'numeric', ph, wide, optional, innerRef }) => (
     <label className={`field${show(k) ? ' bad' : ''}${wide ? ' field-wide' : ''}${scan?.read?.includes(k) ? ' read' : ''}`}>
       <span>{label}{optional && <small> ({F.optional})</small>}</span>
@@ -243,7 +264,7 @@ export function EntrySheet({ onClose }) {
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onSubmit={submit} noValidate>
         <header>
-          <h2 id="sheet-title">{E.title}</h2>
+          <h2 id="sheet-title">{initial ? E.editTitle : E.title}</h2>
           <button type="button" className="icon-btn" aria-label={t.close} onClick={onClose}><Icon name="close" /></button>
         </header>
         <p className="sheet-car">{car.make} {car.name}, {F.lastOdo(fmt.int(lastOdo))} <button type="button" className="link inline" onClick={() => { onClose(); openOdo() }}>{F.fixOdo}</button></p>
@@ -271,15 +292,17 @@ export function EntrySheet({ onClose }) {
 
         <div className="fields">
           {type === 'fuel' && (<>
-            {Field({ k: 'odo', label: F.odometer, unit: 'km', ph: fmt.int(lastOdo + 600), innerRef: first })}
-            {Field({ k: 'litres', label: F.litres, unit: 'l', mode: 'decimal', ph: '42,5' })}
+            {Field({ k: 'odo', label: F.odometer, unit: 'km', ph: fmt.int(lastOdo + 600), innerRef: first, optional: !!initial })}
+            {Field({ k: 'litres', label: F.litres, unit: 'l', mode: 'decimal', ph: initial?.litresEst ? `≈ ${fmt.n1(initial.litres)}` : '42,5', optional: !!initial })}
             {Field({ k: 'total', label: F.total, unit: 'Ft', ph: '26 000' })}
             {dateField}
             {Field({ k: 'station', label: F.station, mode: 'text', wide: true, optional: true })}
-            {lastFuel?.station && f.station !== lastFuel.station && (
-              <button type="button" className="chip field-wide same" onClick={() => { setF((x) => ({ ...x, station: lastFuel.station })); if (lastFuel.loc) setLoc({ lat: lastFuel.loc.lat, lng: lastFuel.loc.lng, src: 'manual' }) }}>
-                <Icon name="pin" size={16} />{M.sameStation(lastFuel.station)}
-              </button>
+            {favs.some((x) => x.name !== f.station) && (
+              <div className="chips field-wide favs" role="group" aria-label={M.favStations}>
+                {favs.filter((x) => x.name !== f.station).map((x) => (
+                  <button type="button" key={x.name} className="chip" onClick={() => { setF((y) => ({ ...y, station: x.name })); if (x.loc) setLoc({ lat: x.loc.lat, lng: x.loc.lng, src: 'manual' }) }}><Icon name="pin" size={16} />{x.name}</button>
+                ))}
+              </div>
             )}
             <label className="switch field-wide">
               <input type="checkbox" checked={f.full} onChange={up('full')} />
@@ -300,12 +323,12 @@ export function EntrySheet({ onClose }) {
             {Field({ k: 'total', label: E.amount, unit: 'Ft', ph: '12 000' })}
             {dateField}
             {Field({ k: 'note', label: E.notes, mode: 'text', wide: true, optional: true })}
-            <div className="field field-wide"><span>{M.repeat}</span><Segmented label={M.repeat} value={repeat} onChange={setRepeat} options={Object.entries(M.repeats)} /></div>
+            {!initial && <div className="field field-wide"><span>{M.repeat}</span><Segmented label={M.repeat} value={repeat} onChange={setRepeat} options={Object.entries(M.repeats)} /></div>}
           </>)}
           <TagField value={tag} onChange={setTag} />
         </div>
 
-        <section className="sheet-files">
+        {!initial && <section className="sheet-files">
           <h3>{E.files}</h3>
           <FileStrip files={files} onOpen={setView}
             onAdd={(recs) => {
@@ -314,14 +337,15 @@ export function EntrySheet({ onClose }) {
               if (g && !loc) { setLoc({ ...g, src: 'photo' }); setToast(t.loc.photoFound) }
             }} onRemove={(a) => setFiles((x) => x.filter((y) => y.id !== a.id))} />
           <p className="sub">{E.filesHint}</p>
-        </section>
+        </section>}
 
         <LocEditor loc={loc} onChange={setLoc} fuel={type === 'fuel'} near={lastFuel?.loc}
           onPlace={(p) => setF((x) => (type === 'fuel' ? { ...x, station: p.label } : type === 'service' ? { ...x, workshop: x.workshop || p.label } : x))} />
 
+        {twin && dupOk && <p className="odo-warn" role="alert"><Icon name="alert" size={18} />{E.dupWarn(fmt.dmy(twin.date))}</p>}
         <footer>
           <button type="button" className="btn" onClick={onClose}>{F.cancel}</button>
-          <button type="submit" className="btn btn-primary">{type === 'fuel' ? F.save : E.save}</button>
+          <button type="submit" className="btn btn-primary">{twin && dupOk ? E.saveAnyway : initial ? E.saveChanges : type === 'fuel' ? F.save : E.save}</button>
         </footer>
       </form>
       {view && <Viewer file={view} onClose={() => setView(null)} />}
@@ -329,8 +353,13 @@ export function EntrySheet({ onClose }) {
   )
 }
 
+// Opens directions in Apple Maps on Apple devices and in Google Maps elsewhere.
+const routeUrl = (loc) => (/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent)
+  ? `https://maps.apple.com/?daddr=${loc.lat},${loc.lng}`
+  : `https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`)
+
 export function EntryDetail({ entry, onClose }) {
-  const { t, fmt, entries, atts, addFiles, removeFile, removeEntry, setToast, setLoc, setTag } = useApp()
+  const { t, fmt, entries, atts, addFiles, removeFile, removeEntry, setToast, setLoc, setTag, openEdit, people } = useApp()
   const [view, setView] = useState(null)
   const files = atts.filter((a) => a.entryId === entry.id)
   const fuel = useMemo(() => (entry.type === 'fuel' ? fuelSeries(entries).find((r) => r.id === entry.id) : null), [entry, entries])
@@ -338,13 +367,14 @@ export function EntryDetail({ entry, onClose }) {
   const facts = [
     [t.fuel.date, fmt.date(entry.date)],
     entry.odo && [t.fuel.odometer, `${fmt.int(entry.odo)} km`],
-    fuel && entry.litres > 0 && [t.fuel.litres, `${fmt.n2(entry.litres)} l${entry.full === false ? ` (${t.log.partial})` : ''}`],
+    fuel && entry.litres > 0 && [t.fuel.litres, entry.litresEst ? `≈ ${fmt.n1(entry.litres)} l (${t.entry.estimated})` : `${fmt.n2(entry.litres)} l${entry.full === false ? ` (${t.log.partial})` : ''}`],
     fuel?.ppl != null && [t.fuel.ppl, `${fmt.n1(fuel.ppl)} Ft/l`],
     fuel?.dist && [t.fuel.dist, `${fmt.int(fuel.dist)} km`],
-    fuel?.cons != null && [t.fuel.cons, `${fmt.n1(fuel.cons)} l/100 km`],
+    fuel?.cons != null && [t.fuel.cons, `${fuel.consEst ? '≈ ' : ''}${fmt.n1(fuel.cons)} l/100 km`],
     entry.station && [t.fuel.station, entry.station],
     entry.workshop && [t.entry.workshop, entry.workshop],
     entry.note && [t.entry.notes, entry.note],
+    people?.length > 1 && entry.by && people.find((p) => p.id === entry.by) && [t.share.addedBy, people.find((p) => p.id === entry.by).email],
   ].filter(Boolean)
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -374,8 +404,12 @@ export function EntryDetail({ entry, onClose }) {
         </section>
         <div className="fields detail-tag"><TagField value={entry.tag || ''} onChange={(v) => setTag(entry.id, v)} /></div>
         <LocEditor loc={entry.loc} onChange={(l) => setLoc(entry.id, l)} fuel={entry.type === 'fuel'} />
+        {entry.loc && <a className="btn route" href={routeUrl(entry.loc)} target="_blank" rel="noreferrer"><Icon name="arrow" size={18} />{t.entry.route}</a>}
         {entry.mine && (
-          <footer><button className="btn btn-danger" onClick={() => { removeEntry(entry.id); setToast(t.entry.deleted); onClose() }}>{t.entry.del}</button></footer>
+          <footer>
+            <button className="btn btn-danger" onClick={() => { removeEntry(entry.id); setToast(t.entry.deleted); onClose() }}>{t.entry.del}</button>
+            <button className="btn btn-primary" onClick={() => openEdit(entry)}><Icon name="edit" size={18} />{t.entry.edit}</button>
+          </footer>
         )}
       </div>
       {view && <Viewer file={view} onClose={() => setView(null)} />}

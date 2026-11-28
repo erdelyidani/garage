@@ -5,6 +5,7 @@ import { sb, makeApi, HOME_URL, isOffline, readCache } from './cloud.js'
 import { setDownloader } from './files.js'
 import { Icon, BrandMark } from './ui.jsx'
 import App from './App.jsx'
+import { LegalSheet } from './legal.jsx'
 
 const UI_KEY = 'garage.ui'
 function bootUi() {
@@ -28,6 +29,7 @@ function explain(err, A) {
 
 export default function AuthGate() {
   const [lang] = useState(bootUi)
+  const [legal, setLegal] = useState(null)
   const A = STR[lang].auth
   const [session, setSession] = useState(undefined)
   const [view, setView] = useState('signin')
@@ -128,7 +130,9 @@ export default function AuthGate() {
             </div>
           </>
         )}
+        <p className="auth-legal">{view === 'signup' ? STR[lang].legal.agree : ''} <button type="button" className="link quiet" onClick={() => setLegal('privacy')}>{STR[lang].legal.privacy}</button> <button type="button" className="link quiet" onClick={() => setLegal('terms')}>{STR[lang].legal.terms}</button></p>
       </form>
+      {legal && <LegalSheet page={legal} lang={lang} onClose={() => setLegal(null)} />}
     </div>
   )
 }

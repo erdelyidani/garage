@@ -31,8 +31,10 @@ export function niceScale(min, max, count = 4) {
 
 const PAD = { l: 40, r: 10, t: 12, b: 24 }
 
-export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPick, picked, tooltip, fmt, label, children }) {
+export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPick, picked, tooltip, fmt, label, onZoom, onPan, children }) {
   const [ref, w] = useWidth()
+  const svgRef = useRef(null)
+  const gest = useRef({ pts: new Map(), base: 0, acc: 0 })
   const n = months.length
   const iw = Math.max(0, w - PAD.l - PAD.r)
   const ih = height - PAD.t - PAD.b
@@ -57,13 +59,44 @@ export function Plot({ months, height = 184, scale, yFmt, active, onActive, onPi
     } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (active != null) onPick?.(active) }
     else if (e.key === 'Escape') onActive(null)
   }
+  // Zoom in time: Ctrl + wheel or a trackpad pinch, two fingers on a touch screen. A sideways swipe moves along.
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el || !onZoom) return
+    const onWheel = (e) => {
+      const zoom = e.ctrlKey || e.metaKey, side = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      if (!zoom && !side) return
+      e.preventDefault()
+      const g = gest.current
+      g.acc += zoom ? e.deltaY : e.deltaX
+      const need = zoom ? 30 : 50
+      if (Math.abs(g.acc) < need) return
+      const dir = Math.sign(g.acc); g.acc = 0
+      if (zoom) onZoom(dir, fromEvent({ currentTarget: el, clientX: e.clientX })); else onPan?.(dir)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
+  const pinch = {
+    onPointerDown: (e) => { if (e.pointerType !== 'touch' || !onZoom) return; const g = gest.current; g.pts.set(e.pointerId, e.clientX); if (g.pts.size === 2) { const [a, b] = [...g.pts.values()]; g.base = Math.abs(a - b) } },
+    onPointerUp: (e) => gest.current.pts.delete(e.pointerId),
+    onPointerCancel: (e) => gest.current.pts.delete(e.pointerId),
+  }
+  const pinchMove = (e) => {
+    const g = gest.current
+    if (!g.pts.has(e.pointerId) || g.pts.size !== 2 || g.base < 20) return false
+    g.pts.set(e.pointerId, e.clientX)
+    const [a, b] = [...g.pts.values()], k = Math.abs(a - b) / g.base
+    if (k > 1.3 || k < 0.77) { g.base = Math.abs(a - b); onZoom(k > 1 ? -1 : 1, null) }
+    return true
+  }
   const tip = active != null && w ? tooltip?.(active) : null
   const tipPos = active == null ? null : s.xc(active) < w / 2 ? { left: s.x(active) + bw + 8 } : { right: w - s.x(active) + 8 }
   return (
     <div className="plot" ref={ref} style={{ height }}>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={label} tabIndex={0}
-          onPointerMove={(e) => onActive(fromEvent(e))} onPointerLeave={() => onActive(null)}
+        <svg ref={svgRef} width={w} height={height} role="img" aria-label={label} tabIndex={0} {...pinch}
+          onPointerMove={(e) => { if (!pinchMove(e)) onActive(fromEvent(e)) }} onPointerLeave={(e) => { gest.current.pts.delete(e.pointerId); onActive(null) }}
           onClick={(e) => { const i = fromEvent(e); if (i != null) onPick?.(i) }} onKeyDown={onKey} onBlur={() => onActive(null)}>
           {scale.ticks.map((t) => (
             <g key={t}>

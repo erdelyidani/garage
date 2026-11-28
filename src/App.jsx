@@ -10,6 +10,7 @@ import { EntrySheet, EntryDetail } from './entries.jsx'
 import * as store from './files.js'
 import { ExportSheet } from './exportui.jsx'
 import { OdoSheet } from './odo.jsx'
+import { estimateLitres } from './fuelprices.js'
 import { Attention, CarSheet, YearSheet, Welcome, useRange } from './extras.jsx'
 
 const KEY = 'garage.v1'
@@ -29,11 +30,13 @@ export default function App({ cloud }) {
   const [toast, setToast] = useState(null)
   const [atts, setAtts] = useState(cloud ? cloud.files : [])
   const [myCars, setMyCars] = useState(cloud ? cloud.cars : null)
+  const [people, setPeople] = useState(cloud?.people || [])
   const [detailId, setDetailId] = useState(null)
   const [exporting, setExporting] = useState(false)
   const [carOpen, setCarOpen] = useState(false)
   const [yearOpen, setYearOpen] = useState(false)
   const [odoOpen, setOdoOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const now = useMemo(() => new Date(), [])
   const demoCars = useMemo(() => (cloud ? [] : loadCars(now)), [now])
@@ -53,9 +56,9 @@ export default function App({ cloud }) {
   useEffect(() => {
     if (!api) return
     if (firstSync.current) { firstSync.current = false; return }
-    const id = setTimeout(() => guard(api.saveSettings({ theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info })), 900)
+    const id = setTimeout(() => guard(api.saveSettings({ theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info, estLitres: st.estLitres })), 900)
     return () => clearTimeout(id)
-  }, [st.theme, st.mode, st.lang, st.carId, st.budget, st.recur, st.info])
+  }, [st.theme, st.mode, st.lang, st.carId, st.budget, st.recur, st.info, st.estLitres])
   useEffect(() => {
     if (!api) return
     for (const c of cloud.cars) {
@@ -87,8 +90,14 @@ export default function App({ cloud }) {
   const car = cars.find((c) => c.id === st.carId) || cars[0]
   // A location or tag set by hand overrides whatever the entry came with.
   const odos = st.odos || {}
-  const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => (e.id in st.locs || e.id in st.tags || e.id in odos ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag, odo: e.id in odos ? odos[e.id] : e.odo } : e))
-  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags, st.odos])
+  // An old fill-up logged with only its amount gets litres estimated from that month's typical price.
+  const withEst = (e, c) => {
+    if (st.estLitres === false || e.type !== 'fuel' || e.litres > 0) return e
+    const litres = estimateLitres(e, c.fuelType)
+    return litres ? { ...e, litres, litresEst: true, full: e.full ?? true } : e
+  }
+  const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => withEst(e.id in st.locs || e.id in st.tags || e.id in odos ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag, odo: e.id in odos ? odos[e.id] : e.odo } : e, c))
+  const entries = useMemo(() => (car ? entriesOf(car) : []), [car, st.added, st.locs, st.tags, st.odos, st.estLitres])
   // With an account, a change to an entry is written to the entry itself.
   const patchEntry = (id, patch) => {
     const cur = Object.values(st.added).flat().find((e) => e.id === id)
@@ -148,6 +157,13 @@ export default function App({ cloud }) {
     if (api) guard(api.insertEntries(car.id, [e]))
     if (files?.length) addFiles(e.id, files)
   }
+  // Every field of an existing entry can be rewritten. Sample entries are not editable.
+  const editEntry = (e) => {
+    const { id, ...patch } = e
+    if (api) return patchEntry(id, patch)
+    setSt((s) => ({ ...s, locs: Object.fromEntries(Object.entries(s.locs).filter(([k]) => k !== id)), tags: Object.fromEntries(Object.entries(s.tags).filter(([k]) => k !== id)), odos: Object.fromEntries(Object.entries(s.odos || {}).filter(([k]) => k !== id)),
+      added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((x) => (x.id === id ? { ...x, ...patch } : x))])) }))
+  }
   const removeEntry = (id) => {
     dropFiles(atts.filter((a) => a.entryId === id))
     if (api) guard(api.deleteEntry(id))
@@ -193,9 +209,33 @@ export default function App({ cloud }) {
     clearTimeout(cacheTimer.current)
     cacheTimer.current = setTimeout(() => writeCache(api.user.id, {
       cars: myCars, added: st.added, files: atts.map(({ blob, ...m }) => m),
-      settings: { theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info },
+      settings: { theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info, estLitres: st.estLitres },
     }), 600)
   }, [myCars, st, atts])
+  // Sharing changes are made online and the list of people is read again afterwards.
+  const repeople = () => api.people().then(setPeople, () => {})
+  const shareApi = api && {
+    share: (id, email) => api.shareCar(id, email).then(repeople),
+    unshare: (id, userId) => api.unshareCar(id, userId).then(repeople),
+    leave: (id) => api.unshareCar(id, api.user.id).then(() => { setMyCars((list) => list.filter((c) => c.id !== id)); set({ carId: null }); setCarOpen(false) }),
+    bookLinks: api.bookLinks, addBookLink: api.addBookLink, dropBookLink: api.dropBookLink,
+  }
+  // Coming back to the app picks up what the other people on a shared car have added meanwhile.
+  const lastSync = useRef(Date.now())
+  useEffect(() => {
+    if (!api) return
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || api.pending() || Date.now() - lastSync.current < 60000) return
+      lastSync.current = Date.now()
+      api.loadAll().then((d) => {
+        if (api.pending()) return
+        setMyCars(d.cars); setPeople(d.people); setAtts(d.files)
+        setSt((s) => ({ ...s, added: d.added }))
+      }).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
   const updateCar = (fields) => { setMyCars((list) => list.map((c) => (c.id === car.id ? { ...c, ...fields } : c))); guard(api.updateCar(car.id, { ...car, ...fields })) }
   const deleteCar = () => {
     const id = car.id
@@ -206,7 +246,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openOdo: () => setOdoOpen(true), setOdos, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e) => setDetailId(e.id), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: () => setCarOpen(true), openYear: () => setYearOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -238,8 +278,9 @@ export default function App({ cloud }) {
             </button>
           ))}
         </nav>
-        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
+        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && !editing && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
         {sheet && <EntrySheet onClose={() => setSheet(false)} />}
+        {editing && <EntrySheet initial={editing} onClose={() => setEditing(null)} />}
         {carOpen && <CarSheet onClose={() => setCarOpen(false)} />}
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
         {odoOpen && <OdoSheet onClose={() => setOdoOpen(false)} />}

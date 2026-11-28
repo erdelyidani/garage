@@ -3,9 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import JSZip from 'jszip'
 import { isoDay, parseDay, reminders, newId } from './data.js'
 import { blobOf } from './files.js'
-import { insights, tyreKm, trueCost, yearReview, nextDate, parseCsv } from './extras.js'
+import { insights, tyreKm, trueCost, yearReview, nextDate } from './extras.js'
+import { readTable } from './tools.js'
+import { ImportSheet, DupSheet } from './tools.jsx'
+import { duplicates } from './data.js'
 import { deliver } from './export.js'
 import { useApp, Icon, BrandMark } from './ui.jsx'
+import { SharePanel } from './share.jsx'
 import { FileStrip, Viewer } from './entries.jsx'
 import { CountUp } from './charts.jsx'
 
@@ -95,6 +99,7 @@ export function CarSheet({ onClose }) {
         <p className="sheet-car">{car.make} {car.name}{car.year ? `, ${car.year}` : ''}</p>
 
         {signedIn && <CarAdmin onClose={onClose} />}
+        {signedIn && <SharePanel />}
 
         <section>
           <h3>{M.value}</h3>
@@ -211,7 +216,10 @@ export function YearSheet({ onClose }) {
 
 // Backup, restore and CSV import, shown in Settings.
 export function DataTools() {
-  const { t, st, set, car, atts, addEntries, replaceAll, setToast, signedIn, importBackup } = useApp()
+  const { t, st, set, car, atts, entries, addEntries, replaceAll, setToast, signedIn, importBackup } = useApp()
+  const [table, setTable] = useState(null)
+  const [dups, setDups] = useState(false)
+  const dupCount = useMemo(() => duplicates(entries).length, [entries])
   const M = t.more
   const zipIn = useRef(null), csvIn = useRef(null)
   const [pending, setPending] = useState(null)
@@ -242,14 +250,13 @@ export function DataTools() {
   const pickCsv = async (e) => {
     const f = e.target.files?.[0]; e.target.value = ''
     if (!f) return
-    const rows = parseCsv(await f.text())
-    if (!rows.length) return setToast(M.badCsv)
-    setPending({ kind: 'import', rows, text: M.importAsk(rows.length, `${car.make} ${car.name}`) })
+    const tb = await readTable(f).catch(() => null)
+    if (!tb) return setToast(M.badCsv)
+    setTable({ name: f.name, table: tb })
   }
   const go = () => {
     if (pending.kind === 'restore' && signedIn) setToast(t.auth.restoredN(importBackup(pending.state, pending.files)))
-    else if (pending.kind === 'restore') { replaceAll(pending.state, pending.files); setToast(M.restored) }
-    else { addEntries(pending.rows); setToast(M.imported(pending.rows.length)) }
+    else { replaceAll(pending.state, pending.files); setToast(M.restored) }
     setPending(null)
   }
   return (
@@ -258,14 +265,17 @@ export function DataTools() {
         <button className="btn" onClick={backup}><Icon name="download" size={20} />{M.backup}</button>
         <button className="btn" onClick={() => zipIn.current.click()}>{M.restore}</button>
         <button className="btn" onClick={() => csvIn.current.click()}>{M.importCsv}</button>
+        <button className="btn" onClick={() => setDups(true)}>{t.dup.open}{dupCount > 0 && <span className="badge">{dupCount}</span>}</button>
       </div>
+      {table && <ImportSheet table={table.table} name={table.name} onClose={() => setTable(null)} />}
+      {dups && <DupSheet onClose={() => setDups(false)} />}
       <input ref={zipIn} type="file" accept=".zip,application/zip" hidden onChange={pickZip} />
-      <input ref={csvIn} type="file" accept=".csv,text/csv,text/plain" hidden onChange={pickCsv} />
+      <input ref={csvIn} type="file" accept=".csv,.xlsx,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={pickCsv} />
       {pending && (
         <div className="confirm" role="alertdialog" aria-live="assertive">
           <p>{pending.text}</p>
           <div className="loc-actions">
-            <button className="btn btn-small btn-primary" onClick={go}>{pending.kind === 'restore' ? (signedIn ? t.auth.restoreGo : M.restoreGo) : M.importGo}</button>
+            <button className="btn btn-small btn-primary" onClick={go}>{signedIn ? t.auth.restoreGo : M.restoreGo}</button>
             <button className="btn btn-small btn-quiet" onClick={() => setPending(null)}>{M.cancel}</button>
           </div>
         </div>
@@ -332,10 +342,10 @@ export function CarAdmin({ onClose }) {
   return (
     <section>
       <h3>{C.edit}</h3>
-      <CarForm key={car.id} initial={car} label={C.save} onSave={async (c) => { updateCar(c); setToast(C.saved) }} />
+      {!car.shared && <CarForm key={car.id} initial={car} label={C.save} onSave={async (c) => { updateCar(c); setToast(C.saved) }} />}
       <div className="loc-actions">
         <button className="btn btn-small" onClick={() => setMode(mode === 'add' ? null : 'add')}><Icon name="plus" size={18} />{C.addAnother}</button>
-        <button className="btn btn-small btn-danger" onClick={() => setMode(mode === 'del' ? null : 'del')}>{C.del}</button>
+        {!car.shared && <button className="btn btn-small btn-danger" onClick={() => setMode(mode === 'del' ? null : 'del')}>{C.del}</button>}
       </div>
       {mode === 'add' && <div className="confirm"><CarForm label={C.add} onSave={async (c) => { if (await addCar(c)) { setToast(C.added); onClose() } }} /></div>}
       {mode === 'del' && (

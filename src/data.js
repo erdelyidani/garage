@@ -132,16 +132,17 @@ export function mergeEntries(car, added) {
 // Fill-ups with price per litre, distance since the previous one, and full-to-full consumption.
 export function fuelSeries(entries) {
   const out = []
-  let prev = null, lastFullOdo = null, acc = 0
+  let prev = null, lastFullOdo = null, acc = 0, est = false
   for (const e of entries) {
     if (e.type !== 'fuel') continue
     // Older records may hold only the amount paid. They count as spending, but not towards price or consumption.
     const hasL = e.litres > 0, hasO = e.odo > 0
-    const row = { ...e, ppl: hasL ? e.amount / e.litres : null, dist: prev && hasO ? e.odo - prev.odo : null, cons: null }
-    if (!hasL || !hasO) { lastFullOdo = null; acc = 0; out.push(row); continue }
+    const row = { ...e, ppl: hasL && !e.litresEst ? e.amount / e.litres : null, dist: prev && hasO ? e.odo - prev.odo : null, cons: null }
+    if (!hasL || !hasO) { lastFullOdo = null; acc = 0; est = false; out.push(row); continue }
+    if (e.litresEst) est = true
     if (e.full) {
-      if (lastFullOdo != null && e.odo > lastFullOdo) row.cons = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100
-      lastFullOdo = e.odo; acc = 0
+      if (lastFullOdo != null && e.odo > lastFullOdo) { row.cons = ((acc + e.litres) / (e.odo - lastFullOdo)) * 100; row.consEst = est }
+      lastFullOdo = e.odo; acc = 0; est = false
     } else acc += e.litres
     out.push(row); prev = e
   }
@@ -265,10 +266,26 @@ export function places(fills) {
     const key = `${f.loc.lat.toFixed(3)},${f.loc.lng.toFixed(3)}`
     const p = m.get(key) || { key, lat: f.loc.lat, lng: f.loc.lng, name: f.station || '', total: 0, litres: 0, priced: 0, count: 0 }
     p.total += f.amount; p.count += 1
-    if (f.litres > 0) { p.litres += f.litres; p.priced += f.amount }
+    if (f.litres > 0 && !f.litresEst) { p.litres += f.litres; p.priced += f.amount }
     if (!p.name && f.station) p.name = f.station
     m.set(key, p)
   }
   for (const p of m.values()) p.ppl = p.litres ? p.priced / p.litres : null
   return [...m.values()].sort((a, b) => b.total - a.total)
+}
+
+// Entries that look like the same thing logged twice: same day, same kind and same amount.
+// Fill-ups that repeat one exact amount three or more times on different days are listed too,
+// because that pattern usually comes from copied or estimated rows.
+export function duplicates(entries) {
+  const day = new Map(), amt = new Map()
+  for (const e of entries) {
+    const k = `${isoDay(e.date)}|${e.kind}|${e.amount}`
+    day.set(k, [...(day.get(k) || []), e])
+    if (e.type === 'fuel') amt.set(e.amount, [...(amt.get(e.amount) || []), e])
+  }
+  const same = [...day.values()].filter((g) => g.length > 1).map((items) => ({ why: 'sameDay', items }))
+  const seen = new Set(same.flatMap((g) => g.items.map((e) => e.id)))
+  const repeat = [...amt.values()].filter((g) => g.length >= 3 && g.some((e) => !seen.has(e.id))).map((items) => ({ why: 'repeat', items }))
+  return [...same, ...repeat]
 }

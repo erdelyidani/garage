@@ -20,12 +20,12 @@ const toRow = (e) => ({
   lat: e.loc?.lat ?? null, lng: e.loc?.lng ?? null, loc_src: e.loc?.src ?? null,
 })
 const fromRow = (r) => ({
-  id: r.id, type: r.type, kind: r.kind, cat: r.cat, date: r.date, amount: +r.amount, odo: r.odo ?? undefined,
+  id: r.id, by: r.owner, type: r.type, kind: r.kind, cat: r.cat, date: r.date, amount: +r.amount, odo: r.odo ?? undefined,
   litres: r.litres != null ? +r.litres : undefined, full: r.full_tank ?? undefined, station: r.station || '',
   workshop: r.workshop || '', note: r.note || '', tag: r.tag || undefined,
   loc: r.lat != null ? { lat: r.lat, lng: r.lng, src: r.loc_src || 'manual' } : undefined,
 })
-const carFrom = (r) => ({ id: r.id, name: r.name, make: r.make || '', year: r.year, plate: r.plate || '', fuelType: r.fuel_type, tank: +r.tank, startOdo: r.start_odo, photoPath: r.photo_path, entries: [] })
+const carFrom = (r) => ({ ownerId: r.owner, id: r.id, name: r.name, make: r.make || '', year: r.year, plate: r.plate || '', fuelType: r.fuel_type, tank: +r.tank, startOdo: r.start_odo, photoPath: r.photo_path, entries: [] })
 const carTo = (c) => ({ name: c.name, make: c.make || '', year: c.year || null, plate: c.plate || '', fuel_type: c.fuelType || 'petrol', tank: c.tank || 50, start_odo: c.startOdo || 0 })
 
 export const isOffline = (e) => !navigator.onLine || /fetch|network|load failed/i.test(`${e?.message || ''}`)
@@ -46,11 +46,19 @@ export function makeApi(user) {
       ])
       const added = {}
       for (const r of entries) (added[r.car_id] ||= []).push(fromRow(r))
+      // Shared cars need the sharing add-on in the database. Without it everything else still works.
+      const people = await raw.people().catch(() => [])
       return {
-        cars: cars.map(carFrom), added, settings: profile?.settings || {},
+        cars: cars.map(carFrom).map((c) => ({ ...c, shared: c.ownerId !== uid })), added, people, settings: profile?.settings || {},
         files: files.map((f) => ({ id: f.id, entryId: f.ref, name: f.name, kind: f.kind, pages: f.pages, size: f.size, path: f.path, thumb: f.thumb, carId: f.car_id })),
       }
     },
+    people: () => ok(sb.rpc('garage_people')).then((rows) => (rows || []).map((r) => ({ carId: r.car_id, id: r.user_id, email: r.email, owner: r.is_owner }))),
+    shareCar: (carId, email) => ok(sb.rpc('share_car', { p_car: carId, p_email: email })),
+    unshareCar: (carId, userId) => ok(sb.from('car_members').delete().eq('car_id', carId).eq('user_id', userId)),
+    bookLinks: (carId) => ok(sb.from('car_shares').select('token, with_cost').eq('car_id', carId)),
+    addBookLink: (carId, withCost) => ok(sb.from('car_shares').insert({ car_id: carId, with_cost: withCost }).select('token, with_cost').single()),
+    dropBookLink: (token) => ok(sb.from('car_shares').delete().eq('token', token)),
     saveSettings: (settings) => ok(sb.from('profiles').upsert({ id: uid, settings, updated_at: new Date().toISOString() })),
     addCar: (c) => ok(sb.from('cars').upsert({ id: c.id, ...carTo(c) })),
     updateCar: (id, c) => ok(sb.from('cars').update(carTo(c)).eq('id', id)),
@@ -138,3 +146,7 @@ export function makeApi(user) {
     flush,
   }
 }
+
+// The public, read-only service book behind a share link. No account needed.
+export const serviceBook = (token) => ok(sb.rpc('service_book', { p_token: token }))
+export const bookUrl = (token) => `${HOME_URL}#book=${token}`

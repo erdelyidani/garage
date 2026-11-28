@@ -8,7 +8,9 @@ import { HOSTED } from './cloud.js'
 // The hosted app asks you to sign in and keeps your data in your account.
 // Anywhere else (the review preview) it runs on demo data kept in the browser.
 const root = createRoot(document.getElementById('root'))
-if (location.search.includes('maptest')) import('./geo.jsx').then(({ MapTest }) => root.render(<MapTest />))
+const book = /^#book=([a-f0-9]{16,})/.exec(location.hash)
+if (book && HOSTED) import('./share.jsx').then(({ ServiceBook }) => root.render(<ServiceBook token={book[1]} />))
+else if (location.search.includes('maptest')) import('./geo.jsx').then(({ MapTest }) => root.render(<MapTest />))
 else root.render(HOSTED ? <AuthGate /> : <App />)
 
 // Offline support on the hosted app. The review preview does not allow service workers.

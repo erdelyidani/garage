@@ -41,9 +41,9 @@ export function Icon({ name, size = 22 }) {
 }
 
 export function Segmented({ value, options, onChange, label }) {
-  const i = Math.max(0, options.findIndex(([v]) => v === value))
+  const at = options.findIndex(([v]) => v === value), i = Math.max(0, at)
   return (
-    <div className="seg" role="radiogroup" aria-label={label} style={{ '--i': i, '--n': options.length }}>
+    <div className={`seg${at < 0 ? ' seg-none' : ''}`} role="radiogroup" aria-label={label} style={{ '--i': i, '--n': options.length }}>
       <span className="seg-thumb" aria-hidden="true" />
       {options.map(([v, text]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={(e) => onChange(v, e)}>{text}</button>
@@ -80,7 +80,7 @@ export function EntryRow({ e, thumbs }) {
   const { t, fmt, fileCount, openEntry, atts } = useApp()
   const n = fileCount[e.id] || 0
   const sub = e.type === 'fuel'
-    ? [e.litres > 0 && `${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
+    ? [e.litres > 0 && `${e.litresEst ? '≈ ' : ''}${fmt.n1(e.litres)} l`, e.station, e.full === false && t.log.partial].filter(Boolean).join(', ')
     : [e.workshop, e.note, e.odo && `${fmt.int(e.odo)} km`].filter(Boolean).join(', ')
   return (
     <li>

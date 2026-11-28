@@ -71,7 +71,7 @@ export function buildCsv(rows, { t, lang, car }) {
   const head = [X.date, X.car, X.category, X.type, X.details, X.odo, X.litres, X.ppl, X.full, X.amount, X.lat, X.lng]
   const lines = rows.map((e) => [
     iso(e.date), `${car.make} ${car.name}`, t.cat[e.cat], t.kind[e.kind], details(e, t), e.odo ?? '',
-    e.litres > 0 ? n(e.litres) : '', e.litres > 0 ? n(e.amount / e.litres, 1) : '',
+    e.litres > 0 && !e.litresEst ? n(e.litres) : '', e.litres > 0 && !e.litresEst ? n(e.amount / e.litres, 1) : '',
     e.type === 'fuel' && e.full != null ? (e.full ? X.yes : X.no) : '', e.amount, e.loc ? n(e.loc.lat, 5) : '', e.loc ? n(e.loc.lng, 5) : '',
   ].map(q).join(sep))
   return new Blob(['﻿' + [head.map(q).join(sep), ...lines].join('\r\n')], { type: 'text/csv' })
@@ -221,7 +221,7 @@ export async function buildPdf(rows, { t, fmt, car, from, to, cats, theme, all, 
   const RH = 7.4
   for (const e of [...rows].reverse()) {
     if (y + RH > H - 16) { doc.addPage(); y = 16; header() }
-    const cells = [fmt.dmy(e.date), t.kind[e.kind], fit(details(e, t), 53, 8.5), e.odo ? fmt.int(e.odo) : '', e.litres > 0 ? fmt.n1(e.litres) : '', fmt.money(e.amount)]
+    const cells = [fmt.dmy(e.date), t.kind[e.kind], fit(details(e, t), 53, 8.5), e.odo ? fmt.int(e.odo) : '', e.litres > 0 ? `${e.litresEst ? '≈ ' : ''}${fmt.n1(e.litres)}` : '', fmt.money(e.amount)]
     let x = M
     doc.setFillColor(...c[e.cat]); doc.circle(x + 28.6, y + RH / 2 - 0.2, 0.9, 'F')
     cols.forEach(([, w, al], i) => {
