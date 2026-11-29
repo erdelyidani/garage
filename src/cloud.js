@@ -94,6 +94,12 @@ export function makeApi(user) {
       await ok(sb.from('files').delete().in('id', list.map((f) => f.id)))
     },
     download: (path) => ok(sb.storage.from('files').download(path)),
+    avatarPath: `${uid}/avatar`,
+    async setAvatar(dataUrl) {
+      if (!dataUrl) return ok(sb.storage.from('files').remove([`${uid}/avatar`]))
+      const blob = await (await fetch(dataUrl)).blob()
+      await ok(sb.storage.from('files').upload(`${uid}/avatar`, blob, { contentType: 'image/jpeg', upsert: true }))
+    },
     async setCarPhoto(carId, dataUrl) {
       const path = `${uid}/car-${carId}`
       const blob = await (await fetch(dataUrl)).blob()

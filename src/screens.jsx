@@ -7,6 +7,7 @@ import { useSeen, useScrolled, useFold } from './motion.js'
 import { Empty, CalendarView } from './views.jsx'
 import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records, odoForecast, OdoForecast } from './statcards.jsx'
 import { MapView } from './geo.jsx'
+import { ProfileCard } from './profile.jsx'
 import { tagStats, compareCars, trueCost, ownership } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
 import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText, remTitle } from './ui.jsx'
@@ -515,6 +516,7 @@ export function Settings() {
   return (
     <div className="page settings">
       <header className="page-head"><h1>{S.title}</h1></header>
+      <ProfileCard />
       <section className="card">
         <h2>{S.appearance}</h2>
         <h3>{S.theme}</h3>

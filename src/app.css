@@ -921,7 +921,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .tyre-set { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .tyre-warn { color: var(--warn-ink); }
 .keep-value .place-bar { background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.notice-all { display: flex; justify-content: flex-end; }
+.notice-all { display: flex; justify-content: flex-end; align-items: center; }
 
 /* ---- Layout and motion pass: home, folding headers, log, calendar, timeline, sheets ---- */
 .nowbar { display: grid; gap: var(--s3); padding: 0 var(--s4); margin: var(--s4) 0; }
@@ -1223,3 +1223,27 @@ button.tl-body { min-height: 44px; border-radius: var(--r-s); }
 @keyframes flash-ring { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px var(--accent), 0 0 28px 2px color-mix(in srgb, var(--accent) 45%, transparent); } }
 @media (prefers-reduced-motion: reduce) { [data-flash] { animation: none; outline: 3px solid var(--accent); outline-offset: 2px; } }
 .rem-list { align-items: start; }
+
+/* Profile: picture, name and garage name at the top of Settings, and the garage card preview. */
+.avatar { display: grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--accent-soft); color: var(--accent); font-family: var(--font-num); font-weight: 700; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile { display: grid; gap: var(--s4); position: relative; overflow: hidden; }
+.profile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 96px; background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%); pointer-events: none; }
+.profile-top { position: relative; display: flex; align-items: center; gap: var(--s4); min-width: 0; }
+.avatar-pick { position: relative; flex: none; cursor: pointer; border-radius: 50%; box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.avatar-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; border-radius: 50%; }
+.avatar-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 8px; }
+.avatar-edit { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--bg); box-shadow: 0 0 0 3px var(--surface); pointer-events: none; }
+.profile-who { min-width: 0; }
+.profile-who h2 { margin: 0; overflow-wrap: anywhere; }
+.profile-who .sub { margin: 2px 0 0; overflow-wrap: anywhere; }
+.profile-garage { display: inline-flex; align-items: center; gap: 6px; margin: var(--s2) 0 0; padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: var(--t-foot); max-width: 100%; overflow-wrap: anywhere; }
+.profile-saved { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.profile .loc-actions { margin: 0; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.garage-card { width: min(100%, 360px); aspect-ratio: 1080 / 1350; margin-inline: auto; border-radius: var(--r-l); overflow: hidden; box-shadow: var(--e2), 0 24px 60px -24px color-mix(in srgb, var(--accent) 55%, transparent); animation: rise-in .5s var(--out) both; }
+.garage-card img, .garage-card .sk { display: block; width: 100%; height: 100%; border-radius: 0; }
+.garage-sheet .sheet-body { display: grid; gap: var(--s4); }
+.garage-sheet .sub { text-align: center; margin: 0; }
+.garage-sheet .loc-actions { justify-content: center; }
+@media (max-width: 479.98px) { .profile .fields { grid-template-columns: 1fr; } }

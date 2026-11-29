@@ -1,0 +1,32 @@
+name: Keep database awake
+
+# The free Supabase plan pauses a project that sees almost no activity for a week.
+# This reads from the database every second day so that does not happen while the app is not in use.
+# The key below is the publishable one that the app itself ships with; it gives no access beyond what a signed-out visitor has.
+# If the job fails, the project is probably paused already: resume it in the Supabase dashboard.
+
+on:
+  schedule:
+    - cron: '17 5 */2 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      URL: https://lxnhhkweucwmgbvulifs.supabase.co
+      KEY: sb_publishable_gY797r3I8NLMTXJscJ__fA_r0IsOcBX
+    steps:
+      - name: Read from the database
+        run: |
+          ask() {
+            code=$(curl -s -o /tmp/out -w '%{http_code}' --max-time 40 "$@" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" || true)
+            echo "HTTP $code"
+            # 000 means no answer at all; 5xx is how a paused project answers. Anything else reached the database.
+            if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then head -c 300 /tmp/out; return 1; fi
+          }
+          ask "$URL/rest/v1/cars?select=id&limit=1"
+          ask "$URL/rest/v1/rpc/service_book" -X POST -H 'Content-Type: application/json' -d '{"p_token":"keepalive"}'

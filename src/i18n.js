@@ -315,6 +315,13 @@ export const STR = {
       vignette: 'Motorway vignette', parking: 'Parking', wash: 'Car wash', misc: 'Other cost',
     },
     log: { title: 'Log', all: 'All', empty: 'Nothing logged in this category yet.', partial: 'partial', added: 'added on this device' },
+    profile: {
+      title: 'Your profile', demo: 'Demo mode, no account', name: 'Name', namePh: 'Your name', garage: 'Garage name', garagePh: 'Give your garage a name',
+      saved: 'Saved as you type.', share: 'Share garage card', addPhoto: 'Add profile photo', changePhoto: 'Change profile photo', removePhoto: 'Remove photo', photoFailed: 'That picture could not be read',
+      garageOf: (n) => `${n}'s garage`, cars: (n) => (n === 1 ? '1 car in the garage' : `${n} cars in the garage`),
+      odo: 'On the clock', cons: 'Consumption', fills: 'Fill-ups logged',
+      cardTitle: 'Garage card', cardAlt: (g) => `Garage card of ${g}`, cardNote: 'A picture of your garage in the current design. It shows no costs. If the number plate is visible in the car photo, it will be in the picture too.', send: 'Share', savePic: 'Save picture',
+    },
     why: {
       ask: 'Why?', showEntry: 'Show that entry', addDoc: 'Add the policy with its expiry date', showDoc: 'Open the document', openTyres: 'Open tyres', showPlan: 'Show in the plan',
       showTanks: 'Show these three fill-ups', showMonth: 'Show this month in the chart',
@@ -682,6 +689,13 @@ export const STR = {
       vignette: 'Autópálya-matrica', parking: 'Parkolás', wash: 'Autómosás', misc: 'Egyéb költség',
     },
     log: { title: 'Napló', all: 'Mind', empty: 'Ebben a kategóriában még nincs bejegyzés.', partial: 'résztankolás', added: 'ezen az eszközön rögzítve' },
+    profile: {
+      title: 'Profilod', demo: 'Demo mód, fiók nélkül', name: 'Név', namePh: 'A neved', garage: 'Garázs neve', garagePh: 'Adj nevet a garázsodnak',
+      saved: 'Gépelés közben mentődik.', share: 'Garázskártya megosztása', addPhoto: 'Profilkép hozzáadása', changePhoto: 'Profilkép cseréje', removePhoto: 'Kép eltávolítása', photoFailed: 'Ezt a képet nem sikerült beolvasni',
+      garageOf: (n) => `${n} garázsa`, cars: (n) => `${n} autó a garázsban`,
+      odo: 'Óraállás', cons: 'Fogyasztás', fills: 'Rögzített tankolás',
+      cardTitle: 'Garázskártya', cardAlt: (g) => `${g} garázskártyája`, cardNote: 'Kép a garázsodról a mostani dizájnban. Költség nem szerepel rajta. Ha az autó fotóján látszik a rendszám, a képen is látszani fog.', send: 'Megosztás', savePic: 'Kép mentése',
+    },
     why: {
       ask: 'Miért?', showEntry: 'Mutasd a bejegyzést', addDoc: 'Kötvény hozzáadása lejárattal', showDoc: 'Dokumentum megnyitása', openTyres: 'Gumik megnyitása', showPlan: 'Mutasd a tervben',
       showTanks: 'Mutasd ezt a három tankolást', showMonth: 'Mutasd ezt a hónapot a diagramon',

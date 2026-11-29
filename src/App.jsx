@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { GarageSheet } from './profile.jsx'
 import { STR, makeFmt } from './i18n.js'
 import { loadCars, mergeEntries, aggregate, reminders, monthKey, monthsBetween, newId } from './data.js'
 import { writeCache } from './cloud.js'
@@ -17,7 +18,7 @@ import { estimateLitres } from './fuelprices.js'
 import { Attention, CarSheet, YearSheet, Welcome, useRange } from './extras.jsx'
 
 const KEY = 'garage.v1'
-const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, odos: {}, recur: [], budget: {}, info: {} }
+const DEFAULTS = { theme: 'graphite', mode: 'system', lang: 'en', carId: 'c220', added: {}, photos: {}, locs: {}, tags: {}, odos: {}, recur: [], budget: {}, info: {}, profile: {}, avatar: null }
 const ROUTES = { home: 'home', log: 'log', stats: 'stats', reminders: 'reminders', settings: 'prefs' }
 const fromHash = () => Object.keys(ROUTES).find((k) => ROUTES[k] === location.hash.slice(1)) || 'home'
 
@@ -29,7 +30,7 @@ const ORDER = ['home', 'log', 'stats', 'reminders', 'settings']
 
 export default function App({ cloud }) {
   const api = cloud?.api
-  const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, locs: {}, tags: {}, odos: {} } : load()))
+  const [st, setSt] = useState(() => (cloud ? { ...DEFAULTS, carId: null, ...cloud.settings, added: cloud.added, photos: {}, avatar: null, locs: {}, tags: {}, odos: {} } : load()))
   const [route, setRoute] = useState(fromHash)
   const [sheet, setSheet] = useState(() => {
     const q = new URLSearchParams(location.search).get('new')
@@ -72,11 +73,16 @@ export default function App({ cloud }) {
   useEffect(() => {
     if (!api) return
     if (firstSync.current) { firstSync.current = false; return }
-    const id = setTimeout(() => guard(api.saveSettings({ theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info, estLitres: st.estLitres })), 900)
+    const id = setTimeout(() => guard(api.saveSettings({ theme: st.theme, mode: st.mode, lang: st.lang, carId: st.carId, budget: st.budget, recur: st.recur, info: st.info, estLitres: st.estLitres, profile: st.profile })), 900)
     return () => clearTimeout(id)
-  }, [st.theme, st.mode, st.lang, st.carId, st.budget, st.recur, st.info, st.estLitres])
+  }, [st.theme, st.mode, st.lang, st.carId, st.budget, st.recur, st.info, st.estLitres, st.profile])
   useEffect(() => {
     if (!api) return
+    if (cloud.settings?.profile?.avatar) api.download(api.avatarPath).then((blob) => {
+      const r = new FileReader()
+      r.onload = () => setSt((s) => ({ ...s, avatar: r.result }))
+      r.readAsDataURL(blob)
+    }).catch(() => {})
     for (const c of cloud.cars) {
       if (!c.photoPath) continue
       api.download(c.photoPath).then((blob) => {
@@ -218,6 +224,12 @@ export default function App({ cloud }) {
     setAtts((a) => a.filter((x) => !ids.has(x.entryId)))
     set({ added: {}, locs: {}, tags: {} })
   }
+  // The profile picture: kept in this browser in demo mode, in the account's own storage folder otherwise.
+  const setAvatar = (dataUrl) => {
+    setSt((s) => ({ ...s, avatar: dataUrl, profile: { ...s.profile, avatar: dataUrl ? Date.now() : null } }))
+    if (api) guard(api.setAvatar(dataUrl))
+  }
+  const [garageOpen, setGarageOpen] = useState(false)
   const setPhoto = (dataUrl) => { set({ photos: { ...st.photos, [car.id]: dataUrl } }); if (api) guard(api.setCarPhoto(car.id, dataUrl)) }
   const addCar = async (fields) => {
     const c = { ...fields, id: newId(), entries: [] }
@@ -242,7 +254,7 @@ export default function App({ cloud }) {
     return rows.length
   }
   const deleteAccount = async () => {
-    const paths = [...atts.map((a) => a.path).filter(Boolean), ...cars.map((c) => c.photoPath).filter(Boolean), ...Object.keys(st.photos).map((id) => `${api.user.id}/car-${id}`)]
+    const paths = [...atts.map((a) => a.path).filter(Boolean), ...cars.map((c) => c.photoPath).filter(Boolean), ...Object.keys(st.photos).map((id) => `${api.user.id}/car-${id}`), api.avatarPath]
     try { await api.deleteAccount([...new Set(paths)]); return true } catch { return false }
   }
   const cacheTimer = useRef(null)
@@ -288,7 +300,7 @@ export default function App({ cloud }) {
   const fileCount = useMemo(() => { const m = {}; for (const a of atts) m[a.entryId] = (m[a.entryId] || 0) + 1; return m }, [atts])
   const detail = detailId && entries.find((e) => e.id === detailId)
 
-  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e, from) => { origin.current = from || null; setDetailId(e.id) }, openTimeline: () => setTlOpen(true), openNew: () => setSheet(true), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: (tab) => setCarOpen(typeof tab === 'string' ? tab : true), show, focus, openYear: () => setYearOpen(true), openTrip: () => setTripOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
+  const ctx = { st, set, swap, t, fmt, now, cars, car, entries, mode, go, route, setToast, atts, fileCount, addFiles, removeFile, addEntry, removeEntry, resetMine, setLoc, openEntry: (e, from) => { origin.current = from || null; setDetailId(e.id) }, openTimeline: () => setTlOpen(true), openNew: () => setSheet(true), openExport: () => setExporting(true), entriesOf, setTag, addRecur, addEntries, replaceAll, openCar: (tab) => setCarOpen(typeof tab === 'string' ? tab : true), show, focus, setAvatar, openGarage: () => setGarageOpen(true), openYear: () => setYearOpen(true), openTrip: () => setTripOpen(true), openOdo: () => setOdoOpen(true), setOdos, people: people.filter((p) => p.carId === car?.id), shareApi, editEntry, openEdit: (e) => { setDetailId(null); setEditing(e) }, signedIn: !!api, email: api?.user?.email, pending, importBackup, deleteAccount, changePassword: (p) => api.changePassword(p), signOut: () => api?.signOut(), setPhoto, addCar, updateCar, deleteCar }
   const Screen = { home: Home, log: Log, stats: Stats, reminders: Reminders, settings: Settings }[route]
   const navItems = ['home', 'log', 'stats', 'reminders', 'settings']
 
@@ -298,7 +310,7 @@ export default function App({ cloud }) {
     <Ctx.Provider value={ctx}>
       <div className="app">
         <aside className="side">
-          <div className="brand"><BrandMark /><span className="side-text">{t.appName}</span></div>
+          <div className="brand"><BrandMark /><span className="side-text brand-name">{st.profile?.garage?.trim() || t.appName}</span></div>
           <CarPicker />
           <nav aria-label="Main" style={{ '--i': navItems.indexOf(route) }}>
             <span className="lens" aria-hidden="true" />
@@ -320,11 +332,12 @@ export default function App({ cloud }) {
             </button>
           ))}
         </nav>
-        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !odoOpen && !editing && !tripOpen && !tlOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
+        {!sheet && !detail && !exporting && !carOpen && !yearOpen && !garageOpen && !odoOpen && !editing && !tripOpen && !tlOpen && <button className="fab" aria-label={t.addFillUp} onClick={() => setSheet(true)}><Icon name="plus" size={28} /></button>}
         {sheet && <EntrySheet onClose={() => setSheet(false)} />}
         {editing && <EntrySheet initial={editing} onClose={() => setEditing(null)} />}
         {carOpen && <CarSheet key={String(carOpen)} tab={carOpen === true ? 'car' : carOpen} onClose={() => setCarOpen(false)} />}
         {yearOpen && <YearSheet onClose={() => setYearOpen(false)} />}
+        {garageOpen && <GarageSheet onClose={() => setGarageOpen(false)} />}
         {odoOpen && <OdoSheet onClose={() => setOdoOpen(false)} />}
         {tripOpen && <TripSheet onClose={() => setTripOpen(false)} />}
         {tlOpen && <TimelineSheet onClose={() => setTlOpen(false)} />}
