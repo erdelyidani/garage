@@ -158,14 +158,14 @@ export function Records({ entries }) {
     const fs = fuelSeries(entries), priced = fs.filter((f) => f.ppl != null), out = []
     const by = (arr, fn) => arr.reduce((a, x) => (a == null || fn(x, a) ? x : a), null)
     const cheap = by(priced, (x, a) => x.ppl < a.ppl), dear = by(priced, (x, a) => x.ppl > a.ppl)
-    const far = by(fs.filter((f) => f.dist > 0), (x, a) => x.dist > a.dist), lean = by(fs.filter((f) => f.cons != null && !f.consEst), (x, a) => x.cons < a.cons)
+    // No "longest distance between fill-ups": with gaps in the log it would only measure the gap.
+    const lean = by(fs.filter((f) => f.cons != null && !f.consEst), (x, a) => x.cons < a.cons)
     const months = new Map(); for (const e of entries) months.set(monthKey(e.date), (months.get(monthKey(e.date)) || 0) + e.amount)
     const big = by([...months], (x, a) => x[1] > a[1])
     const one = by(entries.filter((e) => e.type !== 'fuel'), (x, a) => x.amount > a.amount)
     if (lean) out.push({ k: 'lean', icon: 'fuel', label: t.stats.rec.lean, value: `${fmt.n1(lean.cons)} l/100 km`, sub: fmt.date(lean.date), e: lean })
     if (cheap && cheap !== dear) out.push({ k: 'cheap', icon: 'fuel', label: t.stats.rec.cheap, value: `${fmt.n1(cheap.ppl)} Ft/l`, sub: [cheap.station, fmt.date(cheap.date)].filter(Boolean).join(', '), e: cheap })
     if (dear) out.push({ k: 'dear', icon: 'fuel', label: t.stats.rec.dear, value: `${fmt.n1(dear.ppl)} Ft/l`, sub: [dear.station, fmt.date(dear.date)].filter(Boolean).join(', '), e: dear })
-    if (far) out.push({ k: 'far', icon: 'arrow', label: t.stats.rec.far, value: `${fmt.int(far.dist)} km`, sub: fmt.date(far.date), e: far })
     if (big) out.push({ k: 'big', icon: 'stats', label: t.stats.rec.month, value: fmt.money(big[1]), sub: fmt.monthLong(big[0]) })
     if (one) out.push({ k: 'one', icon: one.cat, label: t.stats.rec.single, value: fmt.money(one.amount), sub: [one.note || t.kind[one.kind], fmt.date(one.date)].join(', '), e: one })
     return out

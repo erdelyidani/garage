@@ -7,7 +7,7 @@ import { useSeen, useScrolled, useFold } from './motion.js'
 import { Empty, CalendarView } from './views.jsx'
 import { SpendHero, KpiTiles, ShareCard, useYears, habits, HabitsCard, Records, odoForecast, OdoForecast } from './statcards.jsx'
 import { MapView } from './geo.jsx'
-import { tagStats, compareCars, trueCost } from './extras.js'
+import { tagStats, compareCars, trueCost, ownership } from './extras.js'
 import { DataTools, AccountTools } from './extras.jsx'
 import { useApp, Icon, CarPicker, Segmented, EntryRow, StatusTag, remText, remTitle } from './ui.jsx'
 import { PlanPanel, DocsPanel, keepOrSell } from './more.jsx'
@@ -92,6 +92,7 @@ export function Stats() {
   const versus = useMemo(() => (cars.length > 1 ? compareCars(cars, entriesOf, months) : []), [cars, months, st.added])
   const info = st.info?.[car.id] || {}
   const pnum = (v) => { const x = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null }
+  const own = useMemo(() => ownership({ ...info, price: pnum(info.price) }, entries, now), [st.info, entries, now])
   const tco = useMemo(() => trueCost({ ...info, price: pnum(info.price), value: pnum(info.value) }, entries, now), [st.info, entries, now])
   const keep = useMemo(() => keepOrSell(entries, pnum(info.value), now), [entries, st.info, now])
   const keepMax = Math.max(keep.value || 0, ...keep.years.map((y) => y.total), 1)
@@ -164,6 +165,16 @@ export function Stats() {
           <SpendHero agg={agg} months={months} cats={cats} entries={entries} total={total} />
           <KpiTiles agg={agg} months={months} cats={cats} entries={entries} total={total} />
           <Records entries={entries} />
+          {own && (
+            <ChartCard full title={M.ownTitle} figure={fmt.money(own.total)}
+              note={M.ownNote(fmt.money(own.price), fmt.money(own.running), own.from ? fmt.date(own.from) : null, fmt.money(Math.round(own.perMonth)))}>
+              <div className="segbar" role="img" aria-label={M.ownTitle}>
+                <span style={{ flexGrow: own.price, background: 'var(--ink-2)' }} />
+                {CATS.filter((c) => own.totals[c] > 0).map((c) => <span key={c} style={{ flexGrow: own.totals[c], background: `var(--c-${c})` }} />)}
+              </div>
+              <Legend items={[{ label: M.ownPrice, color: 'var(--ink-2)', value: fmt.money(own.price) }, ...CATS.filter((c) => own.totals[c] > 0).map((c) => ({ label: t.cat[c], color: `var(--c-${c})`, value: fmt.money(own.totals[c]) }))]} />
+            </ChartCard>
+          )}
 
           <div className={`picked${sel ? ' show' : ''}`} aria-live="polite">
             {sel && (

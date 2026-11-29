@@ -47,6 +47,18 @@ export function trueCost(info, entries, now) {
   return { years, dep, running, perYear: dep + running, perKm: a.dist ? (dep + running) / a.dist : null }
 }
 
+// Everything paid for the car: the purchase price plus all logged costs from the day it was bought.
+export function ownership(info, entries, now) {
+  if (!info?.price) return null
+  const from = info.bought ? parseDay(info.bought) : null
+  const mine = from ? entries.filter((e) => e.date >= from) : entries
+  const start = from || mine[0]?.date || now
+  const a = aggregate(mine, monthsBetween(start, now))
+  const running = Object.values(a.totals).reduce((x, v) => x + v, 0)
+  const months = Math.max(1, Math.round((now - start) / (30.44 * 864e5)))
+  return { price: info.price, totals: a.totals, running, total: info.price + running, from, months, perMonth: (info.price + running) / months }
+}
+
 export function yearReview(entries, year, now) {
   const span = (y) => monthsBetween(new Date(y, 0, 1), y === now.getFullYear() ? now : new Date(y, 11, 31))
   const a = aggregate(entries, span(year)), p = aggregate(entries, monthsBetween(new Date(year - 1, 0, 1), new Date(year - 1, 11, 31)))
