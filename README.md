@@ -9,7 +9,7 @@ A car logbook for fuel, maintenance and costs. It installs from the browser on i
 
 ## Status
 
-This version runs on demo data and keeps anything you add in the browser only. Accounts and cloud storage (Supabase) are the next step.
+This version runs on demo data and keeps anything you add in the browser only. The hosted app keeps accounts and data in Firebase; see `docs/firebase-setup.md`.
 
 ## Develop
 
@@ -23,7 +23,7 @@ Pushing to `main` builds and publishes the app with GitHub Pages.
 
 ## Shared cars and the service-book link
 
-Run `supabase/sharing.sql` once in the Supabase SQL Editor (after `schema.sql`). It adds:
+`supabase/` holds the previous database setup, kept until the old data is no longer needed. Its `sharing.sql` added:
 
 - `car_members`: the owner of a car can share it with another account by email; members can read and add to its log.
 - `car_shares` and `service_book(token)`: a read-only public link to a car's maintenance history.
