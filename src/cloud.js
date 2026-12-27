@@ -144,7 +144,7 @@ export function makeApi(user) {
       const d = me.exists() ? me.data() : {}
       return {
         cars: carDocs.map((c) => carFrom(c.id, c.data())).map((c) => ({ ...c, shared: c.ownerId !== uid })),
-        added, people, files, settings: JSON.parse(d.settings || '{}'), moving: d.moving,   // true: a copy was interrupted, false: decided, missing: not asked yet
+        added, people, files, settings: JSON.parse(d.settings || '{}'),
       }
     },
     async people() {
@@ -171,7 +171,6 @@ export function makeApi(user) {
     async dropBookLink(token) { await deleteDoc(at('shares', token)); links = links.filter((l) => l.token !== token) },
     // Kept as text: settings hold nested lists, which a document field cannot.
     saveSettings: (settings) => setDoc(at('users', uid), { settings: JSON.stringify(settings) }, { merge: true }),
-    setMoving: (moving) => setDoc(at('users', uid), { moving }, { merge: true }),
     addCar: (c) => setDoc(at('cars', c.id), { ...carTo(c), owner: uid, members: [uid], people: { [uid]: user.email }, created: c.created || Date.now(), photo_path: c.photoPath || null }),
     async updateCar(id, c) { await updateDoc(at('cars', id), carTo(c)); touched(id) },
     async deleteCar(id) {
@@ -254,7 +253,7 @@ export function makeApi(user) {
   setTimeout(flush, 1500)
   const via = (t) => (...args) => send({ t, args })
   return {
-    ...raw, raw,
+    ...raw,
     saveSettings: via('saveSettings'), addCar: via('addCar'), updateCar: via('updateCar'),
     insertEntries: via('insertEntries'), updateEntry: via('updateEntry'), deleteEntry: via('deleteEntry'), deleteFiles: via('deleteFiles'),
     uploadFile: (rec, carId) => send({ t: 'uploadFile', rec, carId }),

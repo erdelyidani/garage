@@ -7,7 +7,6 @@ import { Icon, BrandMark } from './ui.jsx'
 import App from './App.jsx'
 import { LegalSheet } from './legal.jsx'
 import { Skeleton } from './views.jsx'
-import { MoveIn } from './move.jsx'
 
 const UI_KEY = 'garage.ui'
 function bootUi() {
@@ -41,7 +40,6 @@ export default function AuthGate() {
   const [f, setF] = useState({ email: '', password: '' })
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [skipped, setSkipped] = useState(false)
 
   useEffect(() => {
     setAuthLang(lang)
@@ -83,7 +81,6 @@ export default function AuthGate() {
   }
 
   if (session) {
-    if (data && !skipped && !data.offlineStart && (data.moving || (data.moving === undefined && !data.cars.length))) return <MoveIn lang={lang} api={data.api} email={session.email} onDone={() => { setData(null); load() }} onSkip={() => data.api.setMoving(false).catch(() => {}).then(() => { setSkipped(true); setData((d) => ({ ...d, moving: false })) })} />
     if (data) return <App key={uid} cloud={data} />
     return (
       !loadErr ? <Skeleton label={A.loading} /> : <div className="auth"><div className="auth-card auth-wait">

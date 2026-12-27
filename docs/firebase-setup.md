@@ -8,5 +8,4 @@
 6. Firestore > Data: collection `invites`, one document per person. The document id is the email address in lower case; it needs no fields.
 7. Project settings > Your apps > Web: register the app and copy its config into `src/fbconfig.js`. These values are public by design.
 
-The old Supabase data is copied by the app itself: after the first sign-in it asks for the old password.
-Do not merge the `firebase` branch into `main` while `src/fbconfig.js` is empty.
+The Supabase data was copied over on 2026-12-27. The code that did it is at the git tag `with-data-copy`.
