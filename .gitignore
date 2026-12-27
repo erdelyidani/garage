@@ -3,3 +3,4 @@ dist
 .DS_Store
 public/ocr
 test/rules/node_modules
+test/rules/firestore.rules
