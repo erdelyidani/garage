@@ -122,12 +122,13 @@ export default function App({ cloud }) {
   const entriesOf = (c) => mergeEntries(c, st.added[c.id]).map((e) => withEst(e.id in st.locs || e.id in st.tags || e.id in odos ? { ...e, loc: e.id in st.locs ? st.locs[e.id] : e.loc, tag: e.id in st.tags ? st.tags[e.id] : e.tag, odo: e.id in odos ? odos[e.id] : e.odo } : e, c))
   const entries = useMemo(() => (car ? withTyp(entriesOf(car), car) : []), [car, st.added, st.locs, st.tags, st.odos, st.estLitres, st.info])
   // With an account, a change to an entry is written to the entry itself.
+  const carOf = (id) => Object.keys(st.added).find((k) => st.added[k].some((e) => e.id === id))
   const patchEntry = (id, patch) => {
     const cur = Object.values(st.added).flat().find((e) => e.id === id)
     if (!cur) return
     const next = { ...cur, ...patch }
     setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((e) => (e.id === id ? next : e))])) }))
-    guard(api.updateEntry(next))
+    guard(api.updateEntry(next, carOf(id)))
   }
   // Corrected odometer readings, several at once. With an account they are written to the entries themselves.
   const setOdos = (map) => {
@@ -135,7 +136,7 @@ export default function App({ cloud }) {
     const next = Object.values(st.added).flat().filter((e) => e.id in map).map((e) => ({ ...e, odo: map[e.id] }))
     const byId = new Map(next.map((e) => [e.id, e]))
     setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.map((e) => byId.get(e.id) || e)])) }))
-    next.forEach((e) => guard(api.updateEntry(e)))
+    next.forEach((e) => guard(api.updateEntry(e, carOf(e.id))))
   }
   const setTag = (id, tag) => (api ? patchEntry(id, { tag: tag || undefined }) : setSt((s) => ({ ...s, tags: { ...s.tags, [id]: tag } })))
   const addRecur = (r) => setSt((s) => ({ ...s, recur: [...(s.recur || []), r] }))
@@ -191,7 +192,7 @@ export default function App({ cloud }) {
   useEffect(() => { if (!cloud) store.listAll().then((all) => setAtts(all || [])) }, [])
   const addFiles = (entryId, recs) => {
     const linked = recs.map((r) => ({ ...r, entryId }))
-    if (api) linked.forEach((r) => { r.path = `${api.user.id}/${r.id}`; guard(api.uploadFile(r, car.id)) })
+    if (api) linked.forEach((r) => { r.path = api.filePath(car.id, r.id); r.carId = car.id; guard(api.uploadFile(r, car.id)) })
     else linked.forEach(store.put)
     setAtts((a) => [...a, ...linked])
   }
@@ -214,7 +215,7 @@ export default function App({ cloud }) {
   const removeEntry = (id) => {
     buzz(20)
     dropFiles(atts.filter((a) => a.entryId === id))
-    if (api) guard(api.deleteEntry(id))
+    if (api) guard(api.deleteEntry(id, carOf(id)))
     setAtts((a) => a.filter((x) => x.entryId !== id))
     setSt((s) => ({ ...s, added: Object.fromEntries(Object.entries(s.added).map(([k, v]) => [k, v.filter((e) => e.id !== id)])) }))
   }
@@ -254,8 +255,7 @@ export default function App({ cloud }) {
     return rows.length
   }
   const deleteAccount = async () => {
-    const paths = [...atts.map((a) => a.path).filter(Boolean), ...cars.map((c) => c.photoPath).filter(Boolean), ...Object.keys(st.photos).map((id) => `${api.user.id}/car-${id}`), api.avatarPath]
-    try { await api.deleteAccount([...new Set(paths)]); return true } catch { return false }
+    try { await api.deleteAccount(); return true } catch (e) { return /recent-login/.test(e?.code || '') ? 'relogin' : false }
   }
   const cacheTimer = useRef(null)
   useEffect(() => {

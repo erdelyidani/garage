@@ -417,7 +417,7 @@ export function AccountTools() {
   const save = async (e) => {
     e.preventDefault()
     if (pw.length < 8) return setToast(A.short)
-    try { await changePassword(pw); setPw(''); setToast(A.passwordChanged) } catch { setToast(A.generic) }
+    try { await changePassword(pw); setPw(''); setToast(A.passwordChanged) } catch (err) { setToast(/recent-login/.test(err?.code || '') ? A.relogin : A.generic) }
   }
   return (
     <>
@@ -436,7 +436,7 @@ export function AccountTools() {
         <div className="confirm" role="alertdialog">
           <p>{A.delAsk}</p>
           <div className="loc-actions">
-            <button className="btn btn-small btn-danger" disabled={busy} onClick={async () => { setBusy(true); if (!(await deleteAccount())) { setToast(A.delFailed); setBusy(false) } }}>{busy ? A.working : A.delGo}</button>
+            <button className="btn btn-small btn-danger" disabled={busy} onClick={async () => { setBusy(true); const r = await deleteAccount(); if (r !== true) { setToast(r === 'relogin' ? A.relogin : A.delFailed); setBusy(false) } }}>{busy ? A.working : A.delGo}</button>
             <button className="btn btn-small btn-quiet" onClick={() => setAsk(false)}>{t.more.cancel}</button>
           </div>
         </div>

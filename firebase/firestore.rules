@@ -1,0 +1,77 @@
+rules_version = '2';
+// Garage: who may read and write what. Paste into Firebase console > Firestore Database > Rules, then Publish.
+// Anything not listed here is closed. The "invites" collection is closed on purpose: you manage it in the console.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Signed in, email address confirmed, and that address is on the invite list (document id = address in lower case).
+    function invited() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(db)/documents/invites/$(request.auth.token.email.lower()));
+    }
+    function me() { return request.auth.uid; }
+    function carDoc(car) { return get(/databases/$(db)/documents/cars/$(car)).data; }
+    function member(car) { return invited() && me() in carDoc(car).members; }
+    function carOwner(car) { return invited() && carDoc(car).owner == me(); }
+
+    // Settings and profile picture: the account's own only.
+    match /users/{uid} {
+      allow read, write: if invited() && me() == uid;
+      match /blobs/{blob} { allow read, write: if invited() && me() == uid; }
+    }
+
+    // Finds an account by its exact address when a car is shared. The list cannot be browsed.
+    match /people/{email} {
+      allow get: if invited();
+      allow create, update: if invited() && email == request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == me();
+      allow delete: if invited() && email == request.auth.token.email.lower();
+    }
+
+    match /cars/{car} {
+      allow read: if invited() && me() in resource.data.members;
+      allow create: if invited() && request.resource.data.owner == me() && request.resource.data.members == [me()];
+      allow update: if invited() && (
+        (resource.data.owner == me() && request.resource.data.owner == me() && me() in request.resource.data.members)
+        // Someone the car is shared with can only take themselves off it.
+        || (resource.data.owner != me() && me() in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'people'])
+          && request.resource.data.members == resource.data.members.removeAll([me()])
+          && request.resource.data.people.diff(resource.data.people).affectedKeys().hasOnly([me()])));
+      allow delete: if invited() && resource.data.owner == me();
+
+      match /entries/{entry} {
+        function sound() {
+          let d = request.resource.data;
+          return d.type in ['fuel', 'service', 'cost'] && d.cat in ['fuel', 'maint', 'fixed', 'other']
+            && d.date is string && d.amount is number && d.amount >= 0;
+        }
+        allow read, delete: if member(car);
+        allow create: if member(car) && request.resource.data.owner == me() && sound();
+        allow update: if member(car) && request.resource.data.owner == resource.data.owner && sound();
+      }
+      match /files/{file} {
+        allow read: if member(car);
+        allow create: if member(car) && request.resource.data.owner == me();
+        allow update: if member(car) && resource.data.owner == me() && request.resource.data.owner == me();
+        allow delete: if member(car) && (resource.data.owner == me() || carDoc(car).owner == me());
+      }
+      // Photos and PDFs, cut into pieces that fit into one document each.
+      match /blobs/{blob} {
+        allow read: if member(car);
+        allow create: if member(car) && request.resource.data.owner == me();
+        allow update: if member(car) && resource.data.owner == me() && request.resource.data.owner == me();
+        allow delete: if member(car) && (resource.data.owner == me() || carDoc(car).owner == me());
+      }
+    }
+
+    // Service-book links: a copy of the maintenance history, readable by anyone who has the long random token.
+    match /shares/{token} {
+      allow get: if true;
+      allow list: if invited() && resource.data.owner == me();
+      allow create: if invited() && token.size() >= 40 && request.resource.data.owner == me() && carDoc(request.resource.data.car_id).owner == me();
+      allow update: if invited() && resource.data.owner == me() && request.resource.data.owner == me()
+        && request.resource.data.car_id == resource.data.car_id;
+      allow delete: if invited() && resource.data.owner == me();
+    }
+  }
+}
